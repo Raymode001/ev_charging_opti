@@ -21,7 +21,7 @@ echo "API_TOKEN=<your ACN-Data token>" > .env     # never commit; .env is gitign
 | Notebooks | `notebooks/core_results.ipynb`, `sensitivity.ipynb`, `two_stage.ipynb`, `online_uncertainty.ipynb` | `results/figures/*.png` |
 | Tests | `python -m pytest -q` | |
 
-The cleaned data is committed in `data/`. To regenerate it (or refresh), run the download and clean steps; the raw API cache `data/raw/` is not committed.
+All data is committed in `data/`: the raw API pages (`data/raw/<site>/YYYY-MM.json`), the flattened sessions and the cleaned CSVs. `python -m acn.fetch` rebuilds the CSVs from `data/raw/` without contacting the API; a token is only needed to download new data.
 
 Load cleaned data with `acn.clean.load_clean(site)` (plain `read_csv` returns times and dates as strings).
 
