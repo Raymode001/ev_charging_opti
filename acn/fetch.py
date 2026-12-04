@@ -5,6 +5,7 @@ so interrupted runs resume. Then all months are flattened into data/<site>_sessi
 with times kept as UTC ISO strings; local-time conversion happens in acn.clean.
 
 Usage:
+    python -m acn.fetch --site all --from-raw      # offline: rebuild CSVs from data/raw (no token)
     python -m acn.fetch --site jpl                 # full site history
     python -m acn.fetch --site caltech --start 2019-01-01 --end 2019-07-01
 
@@ -167,14 +168,36 @@ def download_site(site: str, start: str | None = None, end: str | None = None) -
     return out
 
 
+def load_raw_items(site: str) -> list[dict]:
+    """All cached API items for a site, in file (month) order. No network, no token."""
+    files = sorted((DATA / "raw" / site).glob("*.json"))
+    if not files:
+        raise SystemExit(f"no raw cache in {(DATA / 'raw' / site).relative_to(ROOT)}")
+    return [item for f in files for item in json.loads(f.read_text())]
+
+
+def rebuild_from_raw(site: str) -> Path:
+    """Re-flatten data/raw/<site>/*.json into data/<site>_sessions.csv without the API."""
+    df = to_frame(load_raw_items(site))
+    out = DATA / f"{site}_sessions.csv"
+    df.to_csv(out, index=False)
+    print(f"{site}: rebuilt {len(df)} sessions from raw cache -> {out.relative_to(ROOT)}")
+    return out
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--site", choices=SITES + ("all",), required=True)
     p.add_argument("--start", help="UTC date, inclusive (default: first session)")
     p.add_argument("--end", help="UTC date, exclusive (default: after last session)")
+    p.add_argument("--from-raw", action="store_true",
+                   help="rebuild the sessions CSV from data/raw only (offline, no token)")
     a = p.parse_args()
     for site in SITES if a.site == "all" else (a.site,):
-        download_site(site, a.start, a.end)
+        if a.from_raw:
+            rebuild_from_raw(site)
+        else:
+            download_site(site, a.start, a.end)
 
 
 if __name__ == "__main__":

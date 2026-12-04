@@ -148,9 +148,10 @@ def test_to_frame_parses_api_times_as_utc():
 
 
 def test_cluster_id_normalized(tmp_path):
-    rows = [session("a", clusterID="39"), session("b", station="B", clusterID="0039")]
+    rows = [session("a", clusterID="39", siteID="2"), session("b", station="B", clusterID="0039")]
     df = run(rows, tmp_path)
     assert set(df["clusterID"]) == {"0039"}
+    assert set(df["siteID"]) == {"0002"}
 
 
 def test_load_clean_roundtrip(tmp_path, monkeypatch):

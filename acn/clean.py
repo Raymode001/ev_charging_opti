@@ -35,7 +35,8 @@ HARD_FLAGS = ["flag_dup_session_id", "flag_dup_station_time", "flag_nonpositive_
 def load_raw(path: Path) -> pd.DataFrame:
     df = pd.read_csv(path, dtype={"siteID": str, "clusterID": str, "stationID": str,
                                   "spaceID": str, "userID": str})
-    # API returns Caltech's cluster as both '39' (Oct 2018) and '0039'.
+    # API returns Caltech's IDs unpadded for Oct 2018 ('2'/'39' vs '0002'/'0039').
+    df["siteID"] = df["siteID"].str.zfill(4)
     df["clusterID"] = df["clusterID"].str.zfill(4)
     for c in TIME_COLS:
         if c in df:

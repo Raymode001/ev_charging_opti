@@ -17,10 +17,11 @@ A workplace charging site has many cars plugged in at once. If every car charges
 pip install -r requirements.txt                    # or: uv pip install -r requirements.txt
 echo "API_TOKEN=<your ACN-Data token>" > .env      # free token from ev.caltech.edu/dataset; .env is gitignored
 
-python -m acn.fetch --site all                     # download all sessions (~5 min, resumable)
+python -m acn.fetch --site all --from-raw          # rebuild CSVs from committed data/raw (offline, no token)
+python -m acn.fetch --site all                     # or re-download from the API (~5 min, needs token)
 python -m acn.clean --site all                     # clean, flag, print validation report
 python -m acn.run_core --site jpl --start 2019-01-01 --end 2020-02-29     # core experiment
-python -m pytest -q                                # 51 tests
+python -m pytest -q                                # 79 tests (28 are data-integrity checks)
 jupyter lab notebooks/core_results.ipynb           # figures comparing LP vs baselines
 python -m acn.sensitivity                          # 9 sensitivity scenarios (~2 min)
 python -m acn.stochastic --rates observed          # two-stage value curves (~1 min); also --rates uniform
@@ -59,7 +60,7 @@ ev_charging_opti/
 │   ├── test_extensions.py  # per-car rates, rate estimation, two-stage vs extensive form
 │   └── test_analysis_online.py  # analysis helpers, plot smoke tests, online controller
 ├── data/
-│   ├── raw/<site>/YYYY-MM.json   # raw API pages (cache; gitignored)
+│   ├── raw/<site>/YYYY-MM.json   # raw API pages, exactly as returned (committed)
 │   ├── <site>_sessions.csv       # flattened sessions, times in UTC
 │   └── <site>_clean.csv          # + local times, derived columns, flag_* columns
 ├── results/                # experiment outputs, one row per day
@@ -113,7 +114,7 @@ Drivers often **edit their request during the session**; one session has 7 edits
 | COVID collapse | Volume drops from 2020-03 | Use the pre-COVID window (section 6) |
 | Caltech regime change in Nov 2018 | ~2,400 → ~900 sessions/month; app usage 6% → 85% | Don't mix 2018 with 2019 without saying so. Likely the start of paid charging, not verified against a source. |
 | DC fast charger at Caltech | Station `2-39-81-4550`: median 30.5 kW, 44 min dwell | Excluded (`slots.DCFC_STATIONS`); irrelevant pre-COVID anyway |
-| `clusterID` both `'39'` and `'0039'` | All `'39'` rows are Oct 2018 | Normalized with `zfill(4)` |
+| `siteID` / `clusterID` both `'2'`/`'39'` and `'0002'`/`'0039'` | All 2,081 unpadded rows are Caltech, Oct 2018 | Raw and sessions layers keep the API's values; `clean.py` normalizes both with `zfill(4)` (found by the data-integrity tests) |
 | `doneChargingTime` before `connectionTime` (27) or after `disconnectTime` (2) | Clock or logging noise | Soft flags |
 | Sessions over 24 h | 0.8% at Caltech | Soft flag |
 | Duplicate station + time (JPL: 2) | | Hard flag, excluded |
@@ -361,7 +362,7 @@ $$
 
 ## 9. Validation
 
-**51 unit tests** (`python -m pytest -q`).
+**79 tests** (`python -m pytest -q`): 51 unit tests plus 28 data-integrity checks on the committed data.
 
 `test_clean.py` covers:
 - UTC → local in summer and winter;
@@ -410,6 +411,17 @@ $$
 - the departure estimators.
 
 `test_scheduling.py` also checks that the smoothing tie-break keeps the peak and flattens cars.
+
+`test_data_integrity.py` checks the committed data (skips if `data/` is absent). For each site:
+- raw pages, sessions CSV and clean CSV have the same row count as the server total;
+- the same sessionIDs in the same order, unique;
+- identical energy and timestamps across layers (including the timezone round trip);
+- `fetch --from-raw` reproduces the sessions CSV byte for byte;
+- re-running `clean` reproduces the clean CSV's flags and dwell;
+- the raw cache has no missing months, and every raw file is valid;
+- one siteID per site.
+
+Across sites: no shared sessionIDs, three distinct siteIDs, and the combined total equals the sum of server totals.
 
 **Sanity checks on real data:**
 - Downloaded counts equal the API totals.
