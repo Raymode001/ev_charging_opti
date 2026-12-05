@@ -21,11 +21,13 @@ python -m acn.fetch --site all --from-raw          # rebuild CSVs from committed
 python -m acn.fetch --site all                     # or re-download from the API (~5 min, needs token)
 python -m acn.clean --site all                     # clean, flag, print validation report
 python -m acn.run_core --site jpl --start 2019-01-01 --end 2020-02-29     # core experiment
-python -m pytest -q                                # 79 tests (28 are data-integrity checks)
+python -m pytest -q                                # 84 tests (28 are data-integrity checks)
 jupyter lab notebooks/core_results.ipynb           # figures comparing LP vs baselines
 python -m acn.sensitivity                          # 9 sensitivity scenarios (~2 min)
 python -m acn.stochastic --rates observed          # two-stage value curves (~1 min); also --rates uniform
-python -m acn.run_online                           # offline vs online, departure uncertainty (~10 min)
+python -m acn.run_online                           # offline vs online, departure uncertainty (~5 min)
+python -m acn.run_online --set robust              # robust MPC, Gamma sweep (~2 min)
+python -m acn.run_online --set adaptive            # adaptive MPC, past-weekday scenarios (~20 min)
 ```
 
 ---
@@ -47,7 +49,8 @@ ev_charging_opti/
 │   ├── sensitivity.py      # sensitivity scenarios -> results/sensitivity/*.csv
 │   ├── stochastic.py       # two-stage stochastic model (cap, then daily recourse)
 │   ├── online.py           # rolling-horizon (MPC) controller under departure uncertainty
-│   ├── run_online.py       # offline vs online experiment -> results/online/*.csv
+│   ├── run_online.py       # offline vs online experiment -> results/online/*.csv (--set core|robust|adaptive)
+│   ├── adaptive.py         # adaptive (scenario) MPC: here-and-now + wait-and-see over past weekdays
 │   └── plots.py            # all result figures, one consistent style
 ├── notebooks/
 │   ├── core_results.ipynb  # visual comparison of LP vs baselines (executed, figures inline)
@@ -58,7 +61,9 @@ ev_charging_opti/
 │   ├── test_clean.py       # parsing, timezones/DST, flags, duplicates, gaps
 │   ├── test_scheduling.py  # slotting, baselines, LP on hand-checkable cases
 │   ├── test_extensions.py  # per-car rates, rate estimation, two-stage vs extensive form
-│   └── test_analysis_online.py  # analysis helpers, plot smoke tests, online controller
+│   ├── test_analysis_online.py  # analysis helpers, plot smoke tests, online controller
+│   ├── test_robust_adaptive.py  # robust estimator, adaptive MPC (anticipates the wave)
+│   └── test_data_integrity.py   # raw -> sessions -> clean consistency, combined sites
 ├── data/
 │   ├── raw/<site>/YYYY-MM.json   # raw API pages, exactly as returned (committed)
 │   ├── <site>_sessions.csv       # flattened sessions, times in UTC
@@ -362,7 +367,7 @@ $$
 
 ## 9. Validation
 
-**79 tests** (`python -m pytest -q`): 51 unit tests plus 28 data-integrity checks on the committed data.
+**84 tests** (`python -m pytest -q`): 56 unit tests plus 28 data-integrity checks on the committed data.
 
 `test_clean.py` covers:
 - UTC → local in summer and winter;
@@ -553,6 +558,34 @@ JPL, 297 weekdays, observed per-car rates; medians over days.
 - **At JPL, equal sharing matches or beats the online LP across the whole peak-vs-unmet frontier.** The online LP needs a minimum-progress hedge to catch up. With noisy information, a rule that never defers anyone is hard to beat.
 - The gap between offline and online is the value of information.
 
+### 10.4 Robust and adaptive MPC (`notebooks/online_uncertainty.ipynb` §2b)
+
+Same simulator and 297 weekdays as 10.3. The design follows `plan.md` and the TA's advice; formulations are in `acn/online.py` (robust) and `acn/adaptive.py` (adaptive).
+
+| Policy | Peak | Unmet | Mean cost/day (λ = $1) |
+|---|---|---|---|
+| Oracle (offline LP) | 84 kW | 0% | $75 |
+| Deterministic MPC, bias-corrected estimate (Γ = 0) | 96 kW | 11.0% | $196 |
+| Robust MPC, Γ = 0.5 / 1 / 1.5 | 117 / 133 / 144 kW | 4.0 / 1.6 / 0.7% | $148 / $138 / $136 |
+| **Adaptive MPC** (K = 4 past same weekdays) | **86 kW** | **7.2%** | **$155** |
+| **Adaptive + robust** (Γ = 0.5) | **104 kW** | **3.6%** | **$135** |
+| Equal sharing, cap 1.4× oracle peak | 118 kW | 1.1% | $117 |
+| Uncontrolled | 214 kW | 0% | $184 |
+
+Cost = (20/21) $/kW × daily peak + λ × unmet kWh.
+
+- **Adaptive vs deterministic with the same estimate:** peak −10 kW and unmet −3.8 points. Each holds on 85% of days.
+- **Value of adaptivity:** $41/day at λ = $1 (34% of the gap to the oracle) and $173/day at λ = $5 (31%).
+- **Robust Γ sweep:** the price of robustness is +48 kW of peak for a 15× reduction in unmet energy.
+- **Equal sharing still has the lowest combined cost.** The binding uncertainty is departures, not arrivals.
+- **Arrival model check** (the TA's Poisson suggestion), variance/mean of arrivals per hour on JPL weekdays:
+  - all days: 5.7 (a mixture of busy days and quiet Fridays);
+  - busy days only: 0.34;
+  - the 06:00 wave: 3.1;
+  - midday: about 1.0.
+
+  So we used empirical scenarios instead of a Poisson model. Same weekday last week has correlation −0.08 with today, because of the alternating Fridays, hence K = 4.
+
 ---
 
 ## 11. Open questions and next steps
@@ -561,6 +594,8 @@ JPL, 297 weekdays, observed per-car rates; medians over days.
 - sensitivity analyses (10.1);
 - two-stage stochastic cap model (10.2);
 - departure uncertainty, offline vs online (10.3);
+- robust MPC and adaptive MPC following `plan.md` (10.4);
+- report, slides and video script drafts (`report/`);
 - Caltech weekly mode;
 - LP smoothing tie-break;
 - literature review (`LITERATURE.md`);

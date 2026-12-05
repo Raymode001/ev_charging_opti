@@ -347,7 +347,8 @@ def policy_costs(tbl: pd.DataFrame):
 
 ONLINE_COLORS = {"offline": COLORS["lp"], "mpc_driver": "#6250d6", "mpc_none": "#e87ba4",
                  "equal_share": COLORS["equal_share"], "uncontrolled": COLORS["uncontrolled"],
-                 "mpc_true": "#008300", "mpc_conservative": "#eda100"}
+                 "mpc_true": "#008300", "mpc_conservative": "#eda100", "mpc_robust": "#e34948",
+                 "mpc_adaptive": "#0d366b"}
 
 
 def online_frontier(summary: pd.DataFrame):
@@ -355,10 +356,12 @@ def online_frontier(summary: pd.DataFrame):
 
     summary: index = policy, columns peak_kw, unmet_pct (medians over weekdays).
     """
-    fig, ax = plt.subplots(figsize=(10, 5.6))
+    fig, ax = plt.subplots(figsize=(10, 6.4))
 
     def curve(prefixes, key, label):
         s = summary.loc[[p for p in prefixes if p in summary.index]].sort_values("peak_kw")
+        if s.empty:  # family not in this summary: draw nothing, add no legend entry
+            return s
         ax.plot(s["peak_kw"], s["unmet_pct"], "-o", color=ONLINE_COLORS[key], ms=6, lw=1.8, label=label)
         return s
 
@@ -374,6 +377,19 @@ def online_frontier(summary: pd.DataFrame):
             tag = p.split("_rmin")[1] if "_rmin" in p else "0A"
             ax.annotate(tag, (r["peak_kw"], r["unmet_pct"]), xytext=(4, -10), textcoords="offset points",
                         fontsize=8, color=INK_2)
+    rob = [p for p in summary.index if p.startswith("mpc_robust_g")]
+    if rob:
+        fam = curve(rob, "mpc_robust", "Robust MPC, per-driver uncertainty set (Γ = 0 … 1.5)")
+        for p, r in fam.iterrows():
+            ax.annotate("Γ=" + p.removeprefix("mpc_robust_g"), (r["peak_kw"], r["unmet_pct"]),
+                        xytext=(-6, 6), textcoords="offset points", ha="right", fontsize=8,
+                        color=ONLINE_COLORS["mpc_robust"])
+    for p, lab, mk in [("mpc_adaptive_k4", "Adaptive MPC (4 past-weekday scenarios)", "*"),
+                       ("mpc_adaptive_k4_robust_g0.5", "Adaptive + robust (Γ = 0.5)", "P")]:
+        if p in summary.index:
+            r = summary.loc[p]
+            ax.plot(r["peak_kw"], r["unmet_pct"], mk, color=ONLINE_COLORS["mpc_adaptive"], ms=13,
+                    mec=SURFACE, mew=1.2, label=lab, zorder=6)
     singles = [("offline_lp", "offline", "s", "Offline LP (perfect information)"),
                ("mpc_true", "mpc_true", "D", "Online LP, true departures"),
                ("mpc_conservative", "mpc_conservative", "D", "Online LP, cautious departure estimate"),
@@ -387,14 +403,15 @@ def online_frontier(summary: pd.DataFrame):
     ax.set_ylabel("Median energy not delivered (%)")
     ax.set_xlim(left=0)
     # Keep the informative region readable; mark points beyond the cap instead of stretching the axis.
-    ymax = 20.0
+    ymax = float(min(20.0, summary["unmet_pct"].max() * 1.15 + 0.5))
     ax.set_ylim(-0.5, ymax)
     for p, r in summary[summary["unmet_pct"] > ymax].iterrows():
         ax.annotate(f"{p} (off scale):\n{r['peak_kw']:.0f} kW, {r['unmet_pct']:.0f}% unmet",
                     (r["peak_kw"], ymax), xytext=(3, ymax * 0.8), textcoords="data", ha="left",
                     fontsize=8, color=INK_2, arrowprops={"arrowstyle": "->", "color": INK_2, "lw": 0.8})
     ax.set_title("Peak vs undelivered energy when departures are uncertain (lower-left is better)")
-    ax.legend(loc="upper right", fontsize=8.5)
+    # Below the axes: inside, every corner is occupied by some policy family.
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncols=2, fontsize=8.5)
     return fig
 
 

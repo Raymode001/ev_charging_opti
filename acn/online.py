@@ -30,6 +30,16 @@ uncertainty. Estimators (`departure_estimates`):
     "conservative" driver estimate shifted by the q-quantile of (actual - stated) errors, i.e.
                    assume people leave earlier than they say
     "none"         no departure info: assume every car leaves at the end of the operational day
+    "robust_g<G>"  robust MPC (L13/L14): per-car uncertainty set for the departure,
+                       d_i in [d_hat_i - G * sigma_i, +inf),  d_hat_i = stated_i + mu_i,
+                   where mu_i, sigma_i are the mean and std of that driver's own historical
+                   errors (actual - first stated), or site-level values for drivers with fewer
+                   than MIN_USER_SESSIONS stated sessions. Each car's energy constraint involves
+                   only its own departure, so the robust counterpart (constraint-wise) is to plan
+                   with the worst case in the set: d_hat_i - G * sigma_i. A budget *across* cars
+                   would collapse to the same per-car worst case, since no constraint couples two
+                   cars' departures. G = 0 is the bias-corrected nominal plan; larger G buys
+                   protection against early departures at the price of a higher peak.
 """
 
 from __future__ import annotations
@@ -45,6 +55,7 @@ from acn.slots import Instance, availability, ns
 INF = highspy.kHighsInf
 BIG_M = 1e3  # $/kWh-scale penalty: delivering energy dominates the peak in the MPC objective
 EPS = 1e-4
+MIN_USER_SESSIONS = 5
 
 
 @dataclass
@@ -52,6 +63,22 @@ class OnlineResult:
     R: np.ndarray  # (n, T) realized average power
     unmet: np.ndarray  # (n,) kWh not delivered by actual departure
     n_solves: int
+
+
+def driver_error_stats(sessions: pd.DataFrame) -> pd.DataFrame:
+    """Per-session (mu, sigma) in hours of the driver's departure error (actual - first stated).
+
+    Uses the driver's own history when they have >= MIN_USER_SESSIONS stated sessions, else the
+    site-level mean and std. Computed on the whole window passed in (mild lookahead, as for the
+    other estimators); an online deployment would use only past sessions.
+    """
+    s = sessions.set_index("sessionID")
+    err = (s["disconnectTime"] - s["requestedDeparture_first"]).dt.total_seconds() / 3600
+    g = err.groupby(s["userID"]).agg(["count", "mean", "std"])
+    g = g[g["count"] >= MIN_USER_SESSIONS]
+    mu = s["userID"].map(g["mean"]).fillna(err.mean())
+    sigma = s["userID"].map(g["std"]).fillna(err.std())
+    return pd.DataFrame({"mu_h": mu, "sigma_h": sigma})
 
 
 def departure_estimates(sessions: pd.DataFrame, how: str, q: float = 0.25) -> pd.Series:
@@ -70,6 +97,11 @@ def departure_estimates(sessions: pd.DataFrame, how: str, q: float = 0.25) -> pd
     if how == "conservative":
         err = (s["disconnectTime"] - s["requestedDeparture_first"]).dropna()
         return est + err.quantile(q)
+    if how.startswith("robust_g"):
+        gamma = float(how.removeprefix("robust_g"))
+        st = driver_error_stats(sessions)
+        shift_h = st["mu_h"] - gamma * st["sigma_h"]
+        return est + pd.to_timedelta(shift_h, unit="h")
     raise ValueError(f"unknown estimator {how!r}")
 
 
