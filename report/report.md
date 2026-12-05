@@ -41,7 +41,7 @@ We measure success in kW of peak and % of energy not delivered. The real questio
 
 Each car's maximum charging rate is estimated from its driver's history. Rates are bimodal (about 3.3 and 6 kW, set by the car's on-board charger), below the charger's 6.656 kW capacity per car.
 
-Datacleaning was required. Times were converted to Pacific Time from UTC to avoid errors around daylight-saving changes. ID padding to make sure the ID format from the JPL dataset aligns with the other charging station dataets included in the ACN data. Hard flags were added during the cleaning process to flag data errors including duplicate session ID's, plugging in for zero or negative time, two sessions the same charger at the same plug-in time.
+Datacleaning was required. Times were converted to Pacific Time from UTC to avoid errors around daylight-saving changes. ID padding to make sure the ID format from the JPL dataset aligns with the other charging station dataets included in the ACN data. Hard flags were added during the cleaning process to flag data errors including duplicate session ID's, plugging in for zero or negative time, two sessions the same charger at the same plug-in time, and more energy than physically possible at 7 kW for the time plugged in.
 
 Feature engineering was required. Columns engineered include: arrival_hour (when the car arrived), dwell_h (total time plugged in), charging_h (time until charging finished), idle_h (time plugged in after charing finished), avg_kw_dwell (average charging power over time intervals), local_date (when the car arrived), app_user (whether the driver entered a request in the app), and departure_error (actual departure minus stated departure). 
 
