@@ -86,7 +86,7 @@ Two-stage cap **102 kW** (95% of days fully served). The mean-day plan (78 kW) f
 # Recommendations
 
 1. Don't deploy a peak-minimizer that trusts driver inputs
-2. **Learn the day's cap from recent same weekdays, then share it fairly:** 57% below uncontrolled, 4.9% unmet
+2. **Learn the day's cap from recent same weekdays, then share it fairly:** 57% below uncontrolled; 87% of drivers fully charged, the rest get about 80%
 3. If optimizing in real time: add robustness and re-plan every 15 minutes
 4. Size the monthly contract with a two-stage model, not the average day
 

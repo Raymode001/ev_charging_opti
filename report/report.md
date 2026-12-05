@@ -165,7 +165,7 @@ With the tariff weight, the two-stage cap is **102 kW**, which fully serves 95% 
 # What is the impact?
 
 1. **Do not deploy a peak-minimizer that trusts driver inputs.** It leaves about 11% of energy undelivered.
-2. **Learn the day's cap from recent same weekdays, then share it fairly.** It is simple, needs no driver inputs during the day, and reached 91 kW with 4.9% unmet, 57% below uncontrolled charging.
+2. **Learn the day's cap from recent same weekdays, then share it fairly.** It is simple, needs no driver inputs during the day, and reached 91 kW with 4.9% unmet, 57% below uncontrolled charging. 87% of drivers leave fully charged; those who don't still receive about 80% of their energy (median shortfall 4.9 kWh). The cap is a single, explainable number per day; raising it trades a little capacity for fewer shortfalls.
 3. **If optimizing in real time, add robustness and re-plan often.** Adaptive + robust, every 15 minutes: 110 kW, 3.3%.
 4. **Size the monthly contract with a two-stage model, not the average day.** 102 kW instead of 78 kW avoids shortfalls on 70% of days.
 
