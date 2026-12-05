@@ -109,7 +109,7 @@ def _solve_window(avail: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float
                   peak_floor: float, lb0: np.ndarray | None = None) -> np.ndarray:
     """One MPC step on the window [t, T): returns planned rates (n, W).
 
-    lb0: optional (n,) lower bound on each car's rate in the first (current) slot.
+    lb0: optional lower bounds: (n,) for the first (current) slot, or (n, kk) for the first kk slots.
     """
     n, W = avail.shape
     ub = avail * p[:, None]
@@ -124,8 +124,9 @@ def _solve_window(avail: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float
     lp.col_cost_ = np.r_[EPS * dt_h * (rt + 1), np.full(n, BIG_M), 1.0]
     r_lower = np.zeros(m)
     if lb0 is not None:
-        first = rt == 0
-        r_lower[first] = np.minimum(lb0[ri[first]], ub[ri[first], 0])
+        lb = lb0[:, None] if lb0.ndim == 1 else lb0  # (n,) = first slot only; (n, kk) = first kk slots
+        inb = rt < lb.shape[1]
+        r_lower[inb] = np.minimum(lb[ri[inb], rt[inb]], ub[ri[inb], rt[inb]])
     lp.col_lower_ = np.r_[r_lower, np.zeros(n), peak_floor]
     lp.col_upper_ = np.r_[ub[ri, rt], np.full(n, INF), INF]
     lp.row_lower_ = np.r_[rem, np.full(W, -INF)]

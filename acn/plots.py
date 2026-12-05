@@ -433,3 +433,74 @@ def departure_error_hist(err_h: pd.Series):
     ax.set_ylabel("Sessions")
     ax.set_title("Drivers' stated departure times are rough")
     return fig
+
+
+# ---------- final storyline ----------
+
+FINAL_COLORS = {"det": "#6250d6", "robust": "#e34948", "adaptive": "#0d366b",
+                "adaptive_robust": "#1baf7a", "dayahead": "#eda100"}
+
+
+def final_frontier(summary: pd.DataFrame):
+    """Peak vs unmet for the final policy set (every-15-min re-planning), with references.
+
+    summary: index = policy, columns peak_kw, unmet_pct (medians over days).
+    """
+    fig, ax = plt.subplots(figsize=(10, 6.2))
+    eq = summary.loc[[p for p in summary.index if p.startswith("equal_share_x")]].sort_values("peak_kw")
+    ax.plot(eq["peak_kw"], eq["unmet_pct"], "-o", color=COLORS["equal_share"], ms=5, lw=1.6,
+            label="Equal sharing, cap swept 1.0–2.0× oracle peak (reference)")
+    rob = summary.loc[[p for p in summary.index if p.startswith("robust_g") and p.endswith("_15min")]]
+    rob = rob.sort_values("peak_kw")
+    ax.plot(rob["peak_kw"], rob["unmet_pct"], "-o", color=FINAL_COLORS["robust"], ms=7, lw=2,
+            label="Robust MPC (Γ = 0.5, 1, 1.5)")
+    for p, r in rob.iterrows():
+        ax.annotate("Γ=" + p.split("_g")[1].split("_")[0], (r["peak_kw"], r["unmet_pct"]), xytext=(6, 4),
+                    textcoords="offset points", fontsize=8.5, color=FINAL_COLORS["robust"])
+    pts = [("det_15min", "det", "o", "Deterministic MPC"),
+           ("adaptive_15min", "adaptive", "*", "Adaptive MPC (scenarios of the rest of the day)"),
+           ("adaptive_robust_g0.5_15min", "adaptive_robust", "P", "Adaptive + robust (Γ = 0.5)"),
+           ("dayahead_two_stage", "dayahead", "D", "Day-ahead cap (two-stage) + equal sharing")]
+    for p, key, mk, lab in pts:
+        if p in summary.index:
+            r = summary.loc[p]
+            ax.plot(r["peak_kw"], r["unmet_pct"], mk, color=FINAL_COLORS[key], ms=12 if mk in "*P" else 9,
+                    mec=SURFACE, mew=1.2, label=lab, zorder=5)
+    for p, key, lab in [("oracle", "lp", "Oracle (perfect information)"), ("uncontrolled", "uncontrolled", "Uncontrolled")]:
+        r = summary.loc[p]
+        ax.plot(r["peak_kw"], r["unmet_pct"], "s", color=COLORS[key], ms=9, mec=SURFACE, mew=1.2, label=lab, zorder=5)
+    ax.set_xlabel("Median daily peak (kW)")
+    ax.set_ylabel("Median energy not delivered (%)")
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=-0.4)
+    ax.set_title("Peak vs undelivered energy under real uncertainty (lower-left is better)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncols=2, fontsize=8.5)
+    return fig
+
+
+def cadence_chart(summary: pd.DataFrame):
+    """Median peak and unmet by re-planning cadence, for each policy family (two panels, one axis each)."""
+    fams = [("det", "Deterministic MPC"), ("adaptive", "Adaptive MPC"),
+            ("adaptive_robust_g0.5", "Adaptive + robust (Γ=0.5)")]
+    cads = [("hourly", "re-plan hourly"), ("15min", "re-plan every 15 min")]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), constrained_layout=True)
+    y = np.arange(len(fams) + 1)
+    for ax, col, xl in [(axes[0], "peak_kw", "Median daily peak (kW)"),
+                        (axes[1], "unmet_pct", "Median energy not delivered (%)")]:
+        for j, (cad, cl) in enumerate(cads):
+            vals = [summary.loc[f"{f}_{cad}", col] for f, _ in fams]
+            bars = ax.barh(y[:-1] + (j - 0.5) * 0.36, vals, height=0.34,
+                           color=[FINAL_COLORS[f.split("_g")[0]] for f, _ in fams], alpha=0.5 if cad == "hourly" else 1.0,
+                           label=cl)
+            ax.bar_label(bars, fmt="%.1f" if col == "unmet_pct" else "%.0f", fontsize=8, color=INK_2, padding=3)
+        da = summary.loc["dayahead_two_stage", col]
+        bar = ax.barh([y[-1]], [da], height=0.34, color=FINAL_COLORS["dayahead"])
+        ax.bar_label(bar, fmt="%.1f" if col == "unmet_pct" else "%.0f", fontsize=8, color=INK_2, padding=3)
+        ax.set_yticks(y, [lab for _, lab in fams] + ["Day-ahead cap + equal sharing\n(plan once a day)"])
+        ax.invert_yaxis()
+        ax.set_xlabel(xl)
+        ax.grid(axis="y", visible=False)
+    axes[1].set_yticklabels([])
+    fig.suptitle("How often to re-plan: once a day, every hour, or every 15 minutes "
+                 "(faded bar = hourly, solid bar = every 15 min)", x=0.01, ha="left", fontweight="bold", color=INK)
+    return fig

@@ -4,6 +4,8 @@ The **reference** for the project: how the code works, what the data looks like,
 
 Last updated 2026-12-05. Every number below was produced by the code in this repo; the files listed next to each result reproduce it.
 
+> **Final storyline (report, slides, video):** section 10.5 and `notebooks/main_results.ipynb`. That run combines our pipeline with Janhavi's energy-need uncertainty, a 6 A minimum charging rate, causal (past-only) forecasts, and three re-planning cadences. Sections 10.0–10.4 are the earlier analyses that led there.
+
 **Companion documents:**
 - [`docs/PROCESS_NOTES.md`](docs/PROCESS_NOTES.md): the *story* — order of analyses, dead ends, TA meeting (who said what), and how `plan.md` maps to what we built.
 - [`LITERATURE.md`](LITERATURE.md): related work with verified citations.
@@ -31,7 +33,7 @@ pip install -r requirements.txt                    # or: uv pip install -r requi
 
 python -m acn.fetch --site all --from-raw          # rebuild session CSVs from committed data/raw (offline, no token)
 python -m acn.clean --site all                     # clean, flag, print validation report
-python -m pytest -q                                # 84 tests (56 unit + 28 data-integrity)
+python -m pytest -q                                # 94 tests (66 unit + 28 data-integrity)
 
 # Experiments (each writes CSVs under results/)
 python -m acn.run_core --site jpl --start 2019-01-01 --end 2020-02-29     # offline LP vs baselines
@@ -40,6 +42,7 @@ python -m acn.stochastic --rates observed          # two-stage cap value curves;
 python -m acn.run_online                           # online policies under departure uncertainty (~5 min)
 python -m acn.run_online --set robust              # robust MPC, Gamma sweep (~2 min)
 python -m acn.run_online --set adaptive            # adaptive MPC, past-weekday scenarios (~20 min)
+python -m acn.run_final                            # FINAL experiment (~12 min; split with --start/--end to parallelize)
 
 # Results and deliverables
 jupyter lab notebooks/                             # 4 executed notebooks with figures
@@ -69,9 +72,14 @@ ev_charging_opti/
 │   ├── online.py                # online controller (deterministic + robust MPC), departure estimators
 │   ├── adaptive.py              # adaptive (scenario) MPC
 │   ├── run_online.py            # online experiment, --set core|robust|adaptive -> results/online/*.csv
+│   ├── forecast.py              # causal (past-only) departure + energy forecasts, robust planning inputs
+│   ├── controller.py            # unified controller: deterministic/robust/adaptive, any cadence, energy uncertainty, min rate
+│   ├── day_ahead.py             # day-ahead cap (two-stage or robust over past same weekdays) + equal sharing
+│   ├── run_final.py             # FINAL experiment -> results/final/*.csv
 │   ├── analysis.py              # notebook helpers: schedules, equal-sharing min cap, cap sweep
 │   └── plots.py                 # every figure, one consistent style
 ├── notebooks/                   # executed; figures saved to results/figures/
+│   ├── main_results.ipynb       # FINAL storyline: data → oracle → deterministic/robust/adaptive → cadence → cap
 │   ├── core_results.ipynb       # offline LP vs baselines (uniform 6.656 kW rates)
 │   ├── sensitivity.ipynb        # car rates, charger max, minimum rate, Caltech, day types
 │   ├── two_stage.ipynb          # two-stage cap: SAA, EVPI, VSS, out-of-sample
@@ -238,6 +246,13 @@ Parses times to Pacific; adds `dwell_h`, `charging_h`, `idle_h`, `avg_kw_dwell`,
 | D24 | **Comparing online policies** | Medians over 297 weekdays of peak and unmet %, plus one cost per day = $0.952 × peak + λ × unmet kWh | Peak and unmet trade off; the cost uses the same prices as D17 | |
 | D25 | LP tie-break | Optional `smooth=True`: second LP keeps each day's peak and minimizes each car's highest instantaneous power | The LP optimum isn't unique; the plain solution looks erratic per car | |
 
+| D26 | **Final storyline** | One story: data → oracle → deterministic → robust → adaptive → cadence → monthly cap; earlier analyses kept as supporting | Team decision (Dec 5): one flow, not complementary analyses; fewer analyses | Presenting our work and Janhavi's notebook side by side |
+| D27 | **Energy uncertainty** (from Janhavi) | Controller plans with forecast E_f = 0.62 × first request (no-app: past mean); true need = `kWhDelivered`; upper estimate = request (no-app: past 95th pct) | Real-data uncertainty; ratio stable (0.615 train vs 0.618 test) | Her price, derating and supply uncertainty (synthetic) → future work |
+| D28 | **Causal calibration** | All forecast statistics from sessions that ended before the day (expanding window) | No look-ahead; 92% of sessions have ≥ 5 prior stated sessions for their driver (61% with a fixed 2018 split) | Janhavi's fixed 2018 → 2019 split |
+| D29 | **Cadences** | Every 15 min (≈ every event), hourly (here-and-now block = the hour; late arrivals wait), day-ahead (cap at 03:00 + equal sharing) | Team: "adaptive over a day vs over an hour" | Event-triggered only |
+| D30 | **Minimum charging rate in all optimization policies** | 6 A (1.248 kW) as minimum progress, i.e. ≥ 6 A from plug-in until full | Without it 36% of cars have a slot below 6 A in the optimal schedule; it is the proposal's protection for early leavers | Semi-continuous MIP |
+| D31 | **Tariff (weight only)** | SCE TOU-8 Option E, $8.83/kW-month (OpenEI URDB 5c802c755457a3773e4b0dbc) vs $1/kWh unmet; results reported in kW and % only | Team: focus on peak, not money; online-sourced rate | $20/kW-month (unverified), GS-2 $7.98 (Janhavi) |
+| D32 | **Energy learning** | If a car has received its forecast but is not full, raise its target to the upper estimate (once) | Observable by a charger; helps only when there is slack (a peak-minimizer spreads charging thin) | None |
 ---
 
 ## 7. How we modelled it
@@ -353,7 +368,7 @@ Present cars' departures come from `robust_g0` (bias-corrected) or `robust_g0.5`
 
 ## 9. Validation
 
-**84 tests** (`python -m pytest -q`): 56 unit tests + 28 data-integrity checks.
+**94 tests** (`python -m pytest -q`): 66 unit tests + 28 data-integrity checks.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -362,6 +377,7 @@ Present cars' departures come from `robust_g0` (bias-corrected) or `robust_g0.5`
 | `test_extensions.py` | 9 | Per-car rates in baselines and LP, r_min above a slow car's rate, rate-estimation sources and bounds, stage-2 unmet by hand, **grid SAA = extensive form**, WS ≤ RP, cap rises with λ |
 | `test_analysis_online.py` | 8 | Equal-sharing min cap by hand, cap sweep monotone, occupancy, every plot renders, online MPC with true departures delivers all and never beats the offline peak, optimistic estimate → unmet removed by min progress, estimators |
 | `test_robust_adaptive.py` | 5 | Per-driver μ/σ (own vs site), robust estimate = stated + μ − Γσ, **adaptive anticipates a wave and reaches the exact optimal peak**, adaptive with no future cars = deterministic, physical limits |
+| `test_final.py` | 10 | Causal calibration (past only), deterministic/robust planning inputs, controller = old simulator when all is known, hourly cadence makes late arrivals wait, energy under-forecast (learned too late vs robust fix; learning with slack), over-forecast stops when full, adaptive anticipates a wave at hourly cadence, minimum rate at 15-min/hourly/adaptive, day-ahead caps |
 | `test_data_integrity.py` | 28 | Per site: counts = server totals across raw/sessions/clean, same IDs in order, identical energy and times, `--from-raw` byte-identical, re-clean reproduces flags, no missing months, valid raw files, one siteID; across sites: unique IDs, 3 siteIDs, totals add up |
 
 **Checks on real data:**
@@ -458,11 +474,40 @@ JPL, 297 weekdays, observed per-car rates; medians over days. Cost = $0.952 × d
 - **Adaptive vs equal sharing:** adaptive (86 kW, 7.2%) sits on or slightly below the equal-sharing curve at that peak (interpolating equal sharing's 1.0× and 1.2× caps gives ~7.6% at 86 kW). It is the only optimization policy that reaches that curve. Adaptive + robust (104 kW, 3.6%) and the robust curve stay above it. On combined cost, equal sharing at 1.4× remains cheapest ($117/day).
 - The gap between offline and every online policy is the value of better information, mainly about departures.
 
+### 10.5 FINAL storyline (`notebooks/main_results.ipynb`, `results/final/`, `acn/run_final.py`)
+
+JPL, 297 weekdays; per-car rates; 6 A minimum rate in every optimization policy; uncertain departures **and** energy; causal forecasts. Medians over days.
+
+| Policy | Re-plan | Peak | Unmet | Cars short |
+|---|---|---|---|---|
+| Oracle (perfect information) | – | 86 kW | 0% | 0 |
+| Deterministic MPC | 15 min / hourly | 94 / 106 kW | 10.2 / 10.3% | 19 / 23 |
+| Robust MPC Γ = 0.5 / 1 / 1.5 | 15 min | 114 / 146 / 168 kW | 3.1 / 1.4 / 1.2% | 12 / 9 / 8 |
+| Robust MPC Γ = 0.5 / 1 / 1.5 | hourly | 124 / 160 / 178 kW | 5.2 / 3.8 / 3.4% | |
+| Adaptive MPC | 15 min / hourly | 90 / 96 kW | 8.9 / 11.7% | 18 / 25 |
+| Adaptive + robust (Γ = 0.5) | 15 min / hourly | 109 / 116 kW | 2.6 / 5.3% | 11 / 19 |
+| **Day-ahead two-stage cap + equal sharing** | once a day | **91 kW** | **4.8%** | 8 |
+| Day-ahead robust cap (worst of 4) + equal sharing | once a day | 91 kW | 4.9% | 8 |
+| Equal sharing, cap 1.0 / 1.2 / 1.4 × oracle (hindsight) | – | 86 / 104 / 121 kW | 7.0 / 2.4 / 0.9% | |
+| Uncontrolled | – | 214 kW | 0% | 0 |
+
+- **Perfect information (with 6 A):** 210 → 86 kW, −57.6% (95% CI 56.7–58.0%); ranking holds on 296/297 days (`sensitivity/jpl_observed_rmin_6A.csv`).
+- **Paired comparisons** (same days):
+  - adaptive vs deterministic (15 min): −3.7 kW, −0.7 points; lower peak on 69% of days.
+  - every 15 min vs hourly (adaptive + robust): −4.1 kW; less unmet on 98% of days.
+- **Day-ahead cap + equal sharing** sits below the equal-sharing curve with hindsight caps (~5.8% at 91 kW, interpolated). The learned cap is ~92 kW on all day types; it binds only on busy days.
+- **Minimum-rate compliance** (share of cars ever behind the 6 A pace):
+  - 0% for oracle, uncontrolled, equal sharing and day-ahead;
+  - 5–11% for 15-min MPCs (under-forecast energy: the guarantee is relative to the believed need);
+  - ~77% for hourly MPCs (late arrivals wait up to 45 min).
+- **Monthly cap (two-stage, $8.83 tariff weight):** C\* = 102 kW, fully serves 95% of 2019 weekdays. Out of sample: 1.0 kWh/day unmet, 4.7% of days short; mean-day plan (78 kW): 106 kWh/day, 70% of days short.
+- **Tariff context:** SCE's EV-specific rate (TOU-EV-8) currently has no demand charge, which is another reason to report peak in kW rather than dollars.
+
 ---
 
 ## 11. Status, open questions, next steps
 
-**Done:** data pipeline and integrity tests; offline LP and baselines; sensitivity; two-stage cap; online simulation; deterministic, robust and adaptive MPC (following `plan.md` and the TA's advice); Caltech weekly mode; smoothing tie-break; literature review; report, slides and video-script drafts.
+**Done:** final single-storyline experiment (10.5) merging Janhavi's energy uncertainty; data pipeline and integrity tests; offline LP and baselines; sensitivity; two-stage cap; online simulation; deterministic, robust and adaptive MPC (following `plan.md` and the TA's advice); Caltech weekly mode; smoothing tie-break; literature review; report, slides and video-script drafts.
 
 **Open before submission (Dec 7):**
 - Team names and the video link in `report/report.md` and `report/slides.md` front matter.

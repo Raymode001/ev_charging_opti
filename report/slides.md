@@ -11,126 +11,90 @@ header-includes:
 
 # The problem
 
-- A workplace site pays a **monthly demand charge on its peak power** ($\approx$ \$20/kW-month, SCE TOU-8)
-- Uncontrolled charging: everyone plugs in at 7–8 am → **sharp morning peak**
+- A workplace garage is built and contracted for its **peak power**
+- Uncontrolled charging: everyone plugs in at 7–8 am, giving a **sharp morning peak**
 - But cars stay parked **7–9 hours** and need far less time than that
 - **Question:** how much can scheduling cut the peak, *and how much survives real-world uncertainty?*
 
-# Data: ACN-Data (Caltech)
+# Data: real and chaotic
 
-- 68,745 real sessions, 3 sites. Main: **JPL weekdays, Jan 2019 – Feb 2020**: 297 days, ~65 cars/day, 52 chargers
-- For app users (97%): the driver's **stated departure**, given at plug-in
-- Reality is messy:
-  - stated departures: **39% off by >2 h**; 35% leave earlier than they said
-  - cars charge at ~3.3 or ~6 kW, not the charger's 6.66 kW
-  - arrivals are **not Poisson**: busy days mixed with quiet alternate Fridays (variance/mean = 5.7)
+- ACN-Data (Caltech): JPL garage, **297 weekdays** (Jan 2019 – Feb 2020), ~65 cars/day
+- Three uncertainties, all measured:
+  - **Departures:** 39% of stated times off by more than 2 h; 35% leave *earlier*
+  - **Energy:** drivers take only 0.62 of what they request
+  - **Arrivals:** not Poisson. Quiet alternate Fridays; a quiet morning predicts a quiet afternoon (corr. 0.59)
+
+![](../results/figures/final_departure_error.png){height=42%}
 
 # Model: peak-minimizing LP
 
-$$\min P \ \ \text{s.t.}\ \ \textstyle\sum_t r_{it}\Delta t = E_i,\quad 0\le r_{it}\le a_{it}p_i,\quad \sum_i r_{it}\le P$$
+$$\min P \ \ \text{s.t.}\ \ \textstyle\sum_i r_{it}\le P,\quad \sum_t r_{it}\Delta t = E_i,\quad 0\le r_{it}\le a_{it}p_i$$
+$$\textstyle\sum_{s\le t} r_{is}\Delta t\ \ge\ \min(E_i,\ 1.25\text{ kW}\times\text{hours plugged in})$$
 
-- 15-min slots; $a_{it}$ = fraction of slot plugged in (no rounding errors)
-- $E_i$ = delivered energy; $p_i$ = each car's own rate, estimated from data
-- ~70 cars × 96 slots, solved in 0.01 s (HiGHS)
-- **Benchmarks:** uncontrolled · equal sharing of a site cap
+- 15-min slots; $a_{it}$ = fraction of the slot plugged in; $p_i$ = the car's own rate
+- **Minimum charging rate (6 A) from plug-in until full**, protecting early leavers
+- Benchmarks: **uncontrolled** · **equal sharing** of a site cap
 
 # With perfect information: −58% peak
 
-![](../results/figures/typical_day_profile_observed.png){width=85%}
+![One dot per weekday](../results/figures/final_peak_distributions.png){width=92%}
 
-Median weekday: **210 → 84 kW** (95% CI on the reduction: 58.1–59.2%); robust across sensitivity scenarios
-
-# Every weekday tells the same story
-
-![One dot per weekday: the peak each method needs to deliver all energy](../results/figures/peak_distributions_observed.png){width=100%}
+Median **210 → 86 kW** (95% CI on the reduction: 56.7–58.0%); holds on 296 of 297 days
 
 # But an operator doesn't know the future
 
-- Cars arrive unannounced; drivers leave earlier or later than stated
-- We simulate each day **causally**: re-plan every 15 min with only what is known, and cars leave at their *actual* time
-- Four policies, mapped to the course:
+- We simulate each day **causally**: the controller sees only cars that have arrived, the driver's *stated* departure and a *forecast* of energy; forecasts use past data only
+- Cars leave at their *actual* time; what they lack is **unmet energy**
 
-| | Knows | Course concept |
-|---|---|---|
-| Oracle LP | everything | wait-and-see |
-| Deterministic MPC | present cars, stated departure | deterministic |
-| Robust MPC | present cars, departure in an uncertainty set | L13–14 |
-| Adaptive MPC | + scenarios of the rest of the day | L15 |
+| Policy | What it adds |
+|---|---|
+| Deterministic MPC | re-plan, trusting the inputs |
+| Robust MPC (L13–14) | departure and energy in per-driver uncertainty sets |
+| Adaptive MPC (L15) | scenarios of the rest of the day from the 4 past same weekdays |
+| Day-ahead (two-stage) | commit to a cap at 03:00, then share it equally |
 
-# Surprise: the naive optimizer loses to a simple rule
+# Results under uncertainty
 
-- Deterministic MPC: 98 kW peak, **10.2% of energy undelivered**
-- Equal sharing at the same 98 kW: **3.5%**
-- Why: minimizing the peak means **deferring** charging, and drivers who leave early go home short
-- **Lesson:** optimization is only as good as its information
+![Median over 297 weekdays; lower-left is better](../results/figures/final_frontier.png){height=86%}
 
-# Robust MPC: per-driver uncertainty sets
+# What the results say
 
-- Departure $d_i \ge \hat d_i - \Gamma\sigma_i$, with $\hat d_i$, $\sigma_i$ from **that driver's own history**
-- Robust counterpart: plan to finish by the worst case in the set
-- A budget across cars collapses to this, because no constraint couples two cars' departures
+- **Naive optimizer fails:** deterministic MPC leaves **10.2%** undelivered (it defers charging; early leavers lose)
+- **Robust repairs it at a price:** Γ = 0.5 gives **3.1%** unmet for +20 kW of peak
+- **Adaptive anticipates arrivals:** −3.7 kW and −0.7 points vs deterministic. **Adaptive + robust: 109 kW, 2.6%**
+- **Best overall: plan once a day.** Two-stage cap from recent weeks + equal sharing: **91 kW, 4.8%**, better than equal sharing with hindsight caps
 
-| $\Gamma$ | 0 | 0.5 | 1 | 1.5 |
-|---|---|---|---|---|
-| Peak (kW) | 96 | 117 | 133 | 144 |
-| Unmet | 11.0% | 4.0% | 1.6% | 0.7% |
+# How often to re-plan?
 
-**Price of robustness:** +48 kW buys a 15× reduction in shortfall
+![](../results/figures/final_cadence.png){width=100%}
 
-# Adaptive MPC: anticipate the morning wave
+Hourly re-planning costs 6–14 kW of peak and up to 3 points of unmet energy: late arrivals wait, early departures are missed
 
-- **Here-and-now:** this slot's rates (the same in every scenario)
-- **Scenarios:** the rest of today, as it happened on the **4 most recent same weekdays** (past data only)
-- **Wait-and-see:** future rates per scenario; minimize the expected peak + unmet penalty
-- Why historical scenarios, not Poisson: the data rejects Poisson, and 4 weeks capture the busy/quiet-day mix
-- vs deterministic MPC with the same departure estimate: **peak 96 → 86 kW** (oracle: 84), **unmet 11.0 → 7.2%**, better on 85% of days
-- Value of adaptivity: **\$41/day**, closing a third of the gap to the oracle
+# Planning the monthly cap (two-stage)
 
-# All policies on one chart
+![](../results/figures/final_two_stage_cap.png){width=78%}
 
-![Median over 297 JPL weekdays; lower-left is better](../results/figures/online_frontier_simple.png){height=86%}
+Two-stage cap **102 kW** (95% of days fully served). The mean-day plan (78 kW) falls short on **70%** of test days
 
-# What the frontier tells us
+# Related work
 
-- **Adaptive + robust** ($\Gamma=0.5$): 104 kW, 3.6% unmet, the best optimization policy
-- **Equal sharing is still hard to beat** on combined cost: it never defers anyone
-- Arrivals are handled well by adaptivity; **departures are the binding uncertainty**
-- Next lever: departure *scenarios* inside the adaptive model, or better driver information
-
-# Planning the monthly cap (two-stage stochastic)
-
-- **Stage 1:** commit to a cap $C$ (demand charge). **Stage 2:** schedule each historical day under $C$, with an unmet penalty
-- Solved exactly via convex recourse functions; validated against the extensive form
-- Out of sample (Jan–Feb 2020), \$/weekday:
-
-| Two-stage | Mean-day plan | Worst-day plan | Perfect info |
-|---|---|---|---|
-| **98.4** | 180.1 | 107.6 | 74.4 |
-
-- VSS = \$55/day, EVPI = \$23/day
-
-# What we tried that didn't work
-
-- Trusting drivers' stated departures (10% unmet)
-- No departure information at all (50% unmet)
-- One fixed "cautious" shift for everyone (5.5% unmet, but a higher peak)
-- Uniform 6.66 kW cars (overstated savings by ~9 points)
-- Plain LP schedules (non-unique, erratic) → smoothing tie-break, same peak
+- ACN-Data and the Adaptive Charging Network: data and a deployed MPC scheduler [Lee et al. 2018–2021]
+- Online LPs for EV charging [Caltech 2017]; scenario-based handling of departures [Tucker 2022; Puech 2024]
+- Demand-charge stochastic programs [Lee 2020; Chen et al., *OR* 2024]
+- **Ours:** deterministic, robust and adaptive formulations *and* re-planning cadences, compared in one causal simulation on 297 real days
 
 # Recommendations
 
 1. Don't deploy a peak-minimizer that trusts driver inputs
-2. Hedge early departures: minimum-progress rate or robust sets. Equal sharing is a strong fallback
-3. Use history twice: size the monthly cap (two-stage) and anticipate arrivals (adaptive)
-4. Evaluate with realistic car rates and a causal simulation, not an oracle
+2. **Learn the day's cap from recent same weekdays, then share it fairly:** 57% below uncontrolled, 4.8% unmet
+3. If optimizing in real time: add robustness and re-plan every 15 minutes
+4. Size the monthly contract with a two-stage model, not the average day
 
 # Next steps
 
-- Hedge arrivals and departures jointly (departure distributions inside scenarios)
-- Energy-request uncertainty
-- Month-long horizon with time-of-use prices
-- MIP with the chargers' discrete pilot signals
-- Validate at Caltech
+- Price uncertainty, charger derating, supply cuts
+- Departure scenarios inside the adaptive model
+- Validation at Caltech; discrete (MIP) charger signals
 
 \vspace{1em}
 Code and data: github.com/Raymode001/ev_charging_opti

@@ -167,3 +167,18 @@ Conclusion: a single-rate Poisson model doesn't fit, so we use historical days a
 - Caltech transformer limit: 150 kW (acnportal) vs 300 kW (info page). It isn't used in the main results, but mention it if you discuss site caps.
 - AI-use disclosure statement (draft in the report appendix).
 - Fill in team names and the video link in the `report.md` / `slides.md` front matter.
+
+## 13. Final merge (Dec 5): one storyline
+- **Team decisions:**
+  - our code is the baseline;
+  - fold in Janhavi's uncertainty elements, but only **energy need** (real data); prices, derating and supply go to future work;
+  - one storyline, not complementary analyses;
+  - compare re-planning **day-ahead vs hourly vs every 15 min**;
+  - keep the two-stage monthly cap as a short final section;
+  - focus on peak (kW), not money; the tariff (from OpenEI) sets only a trade-off weight;
+  - add the **minimum charging rate** (6 A) to every optimization policy.
+- **From Janhavi's notebook:**
+  - kept: energy forecast = 0.62 × request; the robust energy range up to the request; the train/test idea (made strictly causal with an expanding window).
+  - not kept: her uncontrolled baseline, which charged only the forecast energy; day-ahead plans that know arrivals in advance; "recourse" with full hindsight.
+- **Result:** the best policy *plans* with optimization (day-ahead cap from the last 4 same weekdays, two-stage) and shares the cap fairly in real time: 91 kW, 4.8% unmet. Among real-time optimizers, adaptive + robust every 15 min is best: 109 kW, 2.6%.
+- **Files:** `acn/forecast.py`, `acn/controller.py`, `acn/day_ahead.py`, `acn/run_final.py`, `notebooks/main_results.ipynb`; report, slides and script rewritten around it.
