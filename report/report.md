@@ -263,13 +263,13 @@ Our results have three main limitations. First, the energy target is what each c
 
 # Appendix: AI use statement and reproducibility {-}
 
-**AI use (DRAFT — team to edit).** We used an AI assistant (Claude, Anthropic) for:
+**AI use** We used an AI assistant (Claude, Anthropic) for:
 
 - Data download and cleaning code.
 - Implementing and testing the optimization models from our formulations.
 - Figures.
 - Literature search.
-- Drafting text, which we reviewed and edited.
+- Revising text
 
 The team made all modelling decisions and verified the results.
 
