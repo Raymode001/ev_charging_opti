@@ -3,7 +3,7 @@ title: "Charging Under Uncertainty: Peak-Minimizing EV Scheduling at a Workplace
 subtitle: "15.C57 Optimization — Term Project Technical Report"
 author: "Alex Groiser, Janhavi Deshpande, Raymond Gong — Video: VIDEO LINK"
 date: "December 2026"
-geometry: margin=0.9in
+geometry: margin=0.85in
 fontsize: 11pt
 colorlinks: true
 numbersections: true
@@ -14,7 +14,7 @@ header-includes:
 ---
 
 # Which problem did we address?
-We study how to schedule electric vehicle charging at a workplace charging site so that the site's **peak electricity demand** is minimized, while every driver still leaves with the energy they need. This is a “flattening the curve” problem, similar to the hospital capacity problem during Covid. This provides a more stabilized energy usage, not necessarily decreased energy usage. It reduces the stress on an energy source/center at a given time.  For instance, if every car charges at full power the moment it plugs in, the morning rush hour creates a sharp spike, although most cars stay parked 7–9 hours and need only a fraction of that time to charge.
+We study how to schedule electric vehicle charging at a workplace charging site so that the site's **peak electricity demand** is minimized, while every driver still leaves with the energy they need. This is a “flattening the curve” problem, similar to the hospital capacity problem during Covid. The goal is a flatter load, not less energy: the same energy spread over more hours puts less stress on the grid connection at any one time.  For instance, if every car charges at full power the moment it plugs in, the morning rush hour creates a sharp spike, although most cars stay parked 7–9 hours and need only a fraction of that time to charge.
 
 The scheduling problem figures out which customers to prioritize based on their need for power (based on car charge), charging capacity of car, and predicted or scheduled time spent on charging. It uses real charging sessions to measure how much a planned schedule relative to an unscheduled session can improve on charging that starts as soon as a car plugs in.
 
@@ -41,19 +41,17 @@ We measure success in kW of peak and % of energy not delivered. The real questio
 
 Each car's maximum charging rate is estimated from its driver's history. Rates are bimodal (about 3.3 and 6 kW, set by the car's on-board charger), below the charger's 6.656 kW capacity per car.
 
-Datacleaning was required. Times were converted to Pacific Time from UTC to avoid errors around daylight-saving changes. ID padding to make sure the ID format from the JPL dataset aligns with the other charging station dataets included in the ACN data. Hard flags were added during the cleaning process to flag data errors including duplicate session ID's, plugging in for zero or negative time, two sessions the same charger at the same plug-in time, and more energy than physically possible at 7 kW for the time plugged in.
+Data cleaning was required. Times were converted to Pacific Time from UTC to avoid errors around daylight-saving changes. Site and cluster IDs were zero-padded, because some Caltech rows stored them without leading zeros, so that ID formats match across the ACN datasets. Hard flags were added during the cleaning process to flag data errors including duplicate session IDs, plugging in for zero or negative time, two sessions on the same charger at the same plug-in time, and more energy than physically possible at 7 kW for the time plugged in.
 
-Feature engineering was required. Columns engineered include: arrival_hour (when the car arrived), dwell_h (total time plugged in), charging_h (time until charging finished), idle_h (time plugged in after charing finished), avg_kw_dwell (average charging power over time intervals), local_date (when the car arrived), app_user (whether the driver entered a request in the app), and departure_error (actual departure minus stated departure). 
-
-
+Feature engineering was required. Columns engineered include: arrival_hour (when the car arrived), dwell_h (total time plugged in), charging_h (time until charging finished), idle_h (time plugged in after charging finished), avg_kw_dwell (energy delivered divided by the total time plugged in), local_date (when the car arrived), app_user (whether the driver entered a request in the app), and departure_error (actual departure minus stated departure).
 
 # How did we tackle the problem?
 
-We first find the best possible schedule when the whole day is known in advance (perfect foresight). Although it is not a realistic model, it helps to create a solid comparison to the deterministic and adaptive optimization models. We then consider various types of uncertainities and then incorporate them into a stage 1 and stage 2 decision (robust and adaptive optimization). 
+We first find the best possible schedule when the whole day is known in advance (perfect foresight). Although it is not a realistic model, it helps to create a solid comparison to the deterministic and adaptive optimization models. We then consider various types of uncertainties and then incorporate them into a stage 1 and stage 2 decision (robust and adaptive optimization). 
 
 ## Core model: a linear program that minimizes the peak
 
-The model decides how much power each car receives in every 15-minute slot of the day. Days run in 15-minute slots ($\Delta t = 0.25$ h). The decision $r_{it}$ is car $i$'s average power in slot $t$; $a_{it}\in[0,1]$ is the fraction of the slot it is plugged in; $p_i$ is its maximum rate; $E_i$ its energy need.
+The model decides how much power each car receives in every 15-minute slot of the day. Days run from 03:00 to 03:00 in 15-minute slots ($\Delta t = 0.25$ h). The decision $r_{it}$ is car $i$'s average power in slot $t$; $a_{it}\in[0,1]$ is the fraction of the slot it is plugged in; $p_i$ is its maximum rate; $E_i$ its energy need.
 
 $$
 \min_{r,P}\ P\quad\text{s.t.}\quad \sum_i r_{it}\le P,\qquad \sum_t r_{it}\Delta t = E_i,\qquad 0\le r_{it}\le a_{it}p_i,
@@ -62,7 +60,7 @@ $$
 \sum_{s\le t} r_{is}\Delta t\ \ge\ \min\Big(E_i,\ r_{\min}\sum_{s\le t}a_{is}\Delta t\Big)\qquad(r_{\min}=6\text{ A}=1.25\text{ kW}).
 $$
 
-The last constraint is a minimum-progress guarantee, our continuous approximation of a minimum charging rate. Without it, 45% of cars fall behind the pace in the optimal schedule. 
+The last constraint is a minimum-progress guarantee, our continuous approximation of a minimum charging rate. Without it, 45% of cars fall behind the 6 A pace in the optimal schedule. 
 
 **Benchmarks.** We compare against two simple rules that need no optimization:
 
@@ -78,7 +76,7 @@ The last constraint is a minimum-progress guarantee, our continuous approximatio
 
 ## Simulating reality
 
-The LP above knows every arrival, departure and energy need in advance, so it is an oracle: the best any schedule could do. No operator has this information, so the perfect foresight model is not realistic. The realistic models include:
+The LP above knows every arrival, departure and energy need in advance, so it is an oracle: the best any schedule could do. No operator has this information, so the perfect foresight model is not realistic. Our simulation of reality works as follows:
 
 - **At each re-plan, the controller knows only:** The cars that have arrived, each driver's first stated departure, a forecast of their energy need (0.62 × request, or the historical mean without the app) and an estimate of each car's charging rate from that driver's past sessions.
 - **Calibration:** All forecasts and per-driver statistics, including charging rates and the past days used for the day-ahead cap, use only sessions that ended before that day.
@@ -90,7 +88,7 @@ We compare four families of policies, each re-planned at different frequencies:
 
 **Robust MPC.** Instead of trusting each driver's inputs, the controller protects against them being wrong. Each car's departure and energy lie in an uncertainty set built from that driver's history:
 $$d_i \ \ge\ \text{stated}_i + \mu_i - \Gamma\sigma_i,\qquad E_i\ \le\ E^f_i + \min(\Gamma,1)\,(E^{\text{req}}_i - E^f_i),$$
-where $\mu_i,\sigma_i$ are the mean and standard deviation of the driver's past departure errors. Each energy constraint involves one car only, so the constraint-wise robust counterpart plans for the worst case in the set: finish earlier and plan for more energy. $\Gamma$ accounts for how much uncertainity the plan protects against.
+where $\mu_i,\sigma_i$ are the mean and standard deviation of the driver's past departure errors. Each departure and energy constraint involves one car only, so the constraint-wise robust counterpart plans for the worst case in the set: finish earlier and plan for more energy. $\Gamma$ accounts for how much uncertainty the plan protects against.
 
 **What if we know nothing about a driver?** The uncertainty set is personal only when the driver has enough history. Otherwise, the controller falls back on what it knows about the site as a whole. All of these statistics come from sessions that ended before the day being planned.
 
@@ -120,7 +118,7 @@ This is the "learn the rest-of-day demand from data" idea. The data rejects a me
 
 # What are the key findings?
 
-We first show what is possible with perfect information, then how well our models perform relative to perfect informmation and the naive solution.
+We first show what is possible with perfect information, then how well our models perform relative to perfect information and the naive solution.
 
 ## With perfect information, scheduling cuts the peak by 58%
 
@@ -134,8 +132,8 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 
 ![Median daily peak vs median undelivered energy, 297 weekdays, re-planning every 15 minutes. Lower-left is better.](../results/figures/final_frontier.png){width=70%}
 
-| Policy (re-plan every 15 min unless noted) | Peak (kW) | Unmet energy |
-|---|---|---|
+| Policy (re-plan every 15 min unless noted) | Median peak (kW) | Median unmet energy |
+|--------------------------------------------------|----------------------|----------------------------|
 | Oracle (perfect information) | 86 | 0% |
 | Deterministic MPC | 96 | 11.4% |
 | Robust MPC, $\Gamma$ = 0.5 / 1 / 1.5 | 115 / 146 / 166 | 3.7 / 1.8 / 1.6% |
@@ -148,14 +146,14 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 **How the policies differ.** They differ in when they decide, what information they use and how they deal with what they do not know:
 
 | Policy | Decides | Uses | Deals with uncertainty by |
-|---|---|---|---|
+|---------------------|------------------------|-------------------------|------------------------------|
 | Oracle | Once, in hindsight | The whole day, known exactly | Nothing to deal with (benchmark only) |
 | Uncontrolled | Never | Nothing | Charging every car at full power on arrival |
 | Equal sharing, hindsight cap | Never (cap set after the fact) | That day's optimal peak | Benchmark only: the cap is not knowable in advance |
-| Deterministic MPC | Every 15 min or hourly | Cars present, stated departures, energy forecasts | Trusting the inputs |
-| Robust MPC | Every 15 min or hourly | The above, plus each driver's past errors | Planning for earlier departures and more energy ($\Gamma$) |
-| Adaptive MPC | Every 15 min or hourly | The above, plus the rest of the day on 4 past same weekdays | Leaving room for cars that have not arrived yet |
-| Adaptive + robust | Every 15 min or hourly | Both of the above | Both of the above |
+| Deterministic MPC | Every 15 min or hour | Cars present, stated departures, energy forecasts | Trusting the inputs |
+| Robust MPC | Every 15 min or hour | The above, plus each driver's past errors | Planning for earlier departures and more energy ($\Gamma$) |
+| Adaptive MPC | Every 15 min or hour | The above, plus the rest of the day on 4 past same weekdays | Leaving room for cars that have not arrived yet |
+| Adaptive + robust | Every 15 min or hour | Both of the above | Both of the above |
 | Day-ahead cap + equal sharing | Once, at 03:00 | Only the 4 past same weekdays | Choosing a cap with a margin, then sharing it without forecasts |
 
 **A naive optimizer fails.** Trusting stated departures and forecast energy, the deterministic MPC leaves 11.4% of energy undelivered. Minimizing the peak means *deferring* charging, and the deferred energy is lost when drivers leave early or need more than forecast.
@@ -173,13 +171,13 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 
 Moving from every 15 minutes to hourly costs 6–13 kW of median peak and up to 3 points of unmet energy. The cars arriving mid-hour are not included until the next time interval. The plan also reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
 
-The best policy uses optimization to plan, not to micro-manage. The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches 91 kW with 4.9% unmet. It lies below equal sharing's curve even though those caps were set in hindsight, about 5.7% unmet at the same peak.
+**The best policy plans, it doesn't micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches 91 kW with 4.9% unmet. It lies below equal sharing's curve even though those caps were set in hindsight, about 5.7% unmet at the same peak.
 
 ### The day-ahead cap in depth
 
 **How it works.** Take a Monday as an example.
 
-1. **Look back.** The operator takes the 4 previous Mondays, using only data from before today. For each of those days and each candidate cap $C$ (in 1 kW steps), an LP computes the least energy that would have gone undelivered had the site been limited to $C$ that day.
+1. **Look back.** At 03:00, the operator takes the 4 previous Mondays, using only data from before today. For each of those days and each candidate cap $C$ (in 1 kW steps), an LP computes the least energy that would have gone undelivered had the site been limited to $C$ that day.
 2. **Choose the cap (stage 1).** The operator picks the $C$ that minimizes the demand cost of the cap plus the expected cost of undelivered energy: $c\,C + \lambda\,\overline U(C)$. A kW of cap costs $c = \$8.83/21 \approx \$0.42$ per weekday and an undelivered kWh costs $\lambda = \$1$, so the cap is raised by 1 kW only while that saves more than 0.42 kWh of expected shortfall. The cap therefore covers most busy days, but not the rare extreme one.
 3. **Share it during the day (stage 2).** Every 15 minutes, the cap is split equally among the cars that are plugged in and still need energy. A car limited by its own maximum rate passes its leftover share to the others. A car stops when it is full or leaves.
 
@@ -188,7 +186,7 @@ No driver input or forecast is used during the day. Planning scores each past da
 **What it achieves.**
 
 - **Peak:** The median cap is 93 kW (range 76–112 kW) and the median realized peak 91 kW, 57% below uncontrolled charging. Mondays get the highest caps (median 100 kW), Tuesdays and Thursdays the lowest (88 kW).
-- **Service:** 4.9% of energy is unmet; 87% of drivers leave fully charged, and those who do not still receive about 80% of their energy.
+- **Service:** On the median day, 4.9% of energy is unmet (6.2% over all 297 days combined). 87% of charging sessions end fully charged, and those that do not still receive about 80% of their energy.
 - **When the cap binds:** The site reaches the cap on 87% of days. On the other days, mostly the quiet alternate Fridays, nothing is left undelivered.
 
 **Why it works.**
@@ -214,27 +212,38 @@ With the tariff weight, the two-stage cap is 102 kW, which fully serves 95% of 2
 
 # What is the impact?
 
-1. **Do not deploy a peak-minimizer that trusts driver inputs.** It leaves about 11% of energy undelivered.
-2. **Learn the day's cap from recent same weekdays, then share it fairly.** It is simple, needs no driver inputs during the day, and reached 91 kW with 4.9% unmet, 57% below uncontrolled charging. 87% of drivers leave fully charged; those who don't still receive about 80% of their energy (median shortfall 4.9 kWh). The cap is a single, explainable number per day; raising it trades a little capacity for fewer shortfalls.
-3. **If optimizing in real time, add robustness and re-plan often.** Adaptive + robust, every 15 minutes: 110 kW, 3.3%.
-4. **Size the monthly contract with a two-stage model, not the average day.** 102 kW instead of 78 kW avoids shortfalls on 70% of days.
+What does this mean for someone running a workplace charging site? Our results point to four practical lessons.
+
+First, an operator should not deploy a peak-minimizing optimizer that simply trusts what drivers enter in the app. To keep the peak low, it delays charging, so it is caught out whenever a driver leaves early. In our simulation, it left about 11% of the energy undelivered.
+
+Second, and this is our main recommendation, the operator should learn each day's power cap from the same weekday over the past four weeks, then share that cap equally among the cars plugged in. This is simple to run: it needs one number per day and no driver inputs during the day. It kept the median peak at 91 kW, 57% below uncontrolled charging, while delivering all but 4.9% of the energy on the median day. 87% of charging sessions ended fully charged, and those that did not still received about 80% of their energy. An operator who wants fewer shortfalls can simply raise the cap a little.
+
+Third, an operator who wants to control each car in real time should add robust protection against early departures and re-plan every 15 minutes. This combination reached 110 kW with 3.3% of the energy undelivered.
+
+Finally, the same two-stage idea can size the monthly power contract. Planning for an average day (78\ kW) falls short on 70% of days, while the two-stage cap of 102 kW falls short on fewer than 5% of days.
 
 # Limitations
 
-**Energy target:** The energy target is what each car actually took, which may be less than its driver wanted (it is capped by the stay, the car and ACN's own scheduler).
-**Minimum rate:** The minimum-rate constraint is a progress guarantee, not a per-slot hardware minimum.
-**Scope:** The study covers a single site (JPL), on weekdays only, before COVID.
+Three limitations qualify these results. First, the energy target is what each car actually took, which may be less than its driver wanted, because it is capped by the length of the stay, the car and ACN's own scheduler. Second, the minimum-rate constraint is a progress guarantee rather than a per-slot hardware minimum: a car that is ahead of the pace may briefly charge below 6 A. Third, the study covers a single site (JPL), on weekdays only, before COVID, so the results may not carry over to other sites or to post-pandemic commuting patterns.
 
 # References {-}
 
 [1] Z. J. Lee, T. Li, S. H. Low. ACN-Data: Analysis and Applications of an Open EV Charging Dataset. *ACM e-Energy*, 2019.
+
 [2] Z. J. Lee et al. Large-Scale Adaptive Electric Vehicle Charging. *IEEE SmartGridComm*, 2018.
+
 [3] Z. J. Lee et al. Adaptive Charging Networks: A Framework for Smart Electric Vehicle Charging. *IEEE Trans. Smart Grid* 12(5), 2021.
+
 [4] Optimal Online Adaptive Electric Vehicle Charging. Caltech, 2017 (authors and venue to confirm).
+
 [5] N. Tucker, G. Cezar, M. Alizadeh. Real-Time EV Smart Charging at Workplaces: A Real-World Case Study. arXiv:2203.06847, 2022.
+
 [6] A. Puech et al. Controlling Large EV Charging Stations via User Behavior Modeling and Stochastic Programming. *IEEE ISGT Europe*, 2024.
+
 [7] Z. J. Lee, J. Z. F. Pang, S. H. Low. Pricing EV Charging Service with Demand Charge. *Electric Power Systems Research* 189, 2020.
+
 [8] L. Chen, L. He, Y. Zhou. An Exponential Cone Programming Approach for Managing Electric Vehicle Charging. *Operations Research* 72(5), 2024.
+
 [OpenEI] SCE TOU-8 Option E, OpenEI Utility Rate Database, record 5c802c755457a3773e4b0dbc.
 
 # Appendix: AI use statement and reproducibility {-}
