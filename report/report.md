@@ -221,9 +221,9 @@ With the tariff weight, the two-stage cap is 102 kW, which fully serves 95% of 2
 
 What does this mean for someone running a workplace charging site? Our results point to four practical lessons.
 
-First, an operator should not deploy a peak-minimizing optimizer that simply trusts what drivers enter in the app. To keep the peak low, it delays charging, so it is caught out whenever a driver leaves early. In our simulation, it left about 11% of the energy undelivered.
+First, an operator should not deploy a peak-minimizing optimizer that simply trusts what drivers enter in the app. To keep the peak low, it delays charging, so any driver who leaves early drives off without the energy they needed. In our simulation, it left about 11% of the energy undelivered.
 
-Second, and this is our main recommendation, the operator should learn each day's power cap from the same weekday over the past four weeks, then share that cap equally among the cars plugged in. This is simple to run: it needs one number per day and no driver inputs during the day. It kept the median peak at 91 kW, 57% below uncontrolled charging, while delivering all but 4.9% of the energy on the median day. 87% of charging sessions ended fully charged, and those that did not still received about 80% of their energy. An operator who wants fewer shortfalls can simply raise the cap a little.
+Second, and this is our main recommendation, the operator should use the day-ahead cap with equal sharing: learn each day's power cap from the same weekday over the past four weeks, then share that cap equally among the cars plugged in. This is simple to run: it needs one number per day and no driver inputs during the day. It kept the median peak at 91 kW, 57% below uncontrolled charging, while delivering all but 4.9% of the energy on the median day. 87% of charging sessions ended fully charged, and those that did not still received about 80% of their energy. An operator who wants fewer shortfalls can simply raise the cap a little.
 
 Third, an operator who wants to control each car in real time should add robust protection against early departures and re-plan every 15 minutes. This combination reached 110 kW with 3.3% of the energy undelivered.
 
