@@ -39,7 +39,13 @@ We measure success in **kW of peak** and **% of energy not delivered**. The real
 - **Energy:** Drivers take a median of 0.62 of the energy they first request.
 - **Arrivals:** Arrivals do not follow a Poisson process. The variance of daily arrivals is 5.4 times their mean, because busy days mix with quiet alternate Fridays. Within a day, arrivals before and after 9 am have a correlation of 0.59, so a quiet morning predicts a quiet afternoon.
 
-Each car's maximum charging rate is estimated from its driver's past sessions. Rates cluster around 3.3 and 6 kW, set by the car's on-board charger, and stay below the charger's limit of 6.656 kW (32 A × 208 V).
+Each car's maximum charging rate is estimated from its driver's history. Rates are bimodal (about 3.3 and 6 kW, set by the car's on-board charger), below the charger's 6.656 kW capacity per car.
+
+Datacleaning was required. Times were converted to Pacific Time from UTC to avoid errors around daylight-saving changes. ID padding to make sure the ID format from the JPL dataset aligns with the other charging station dataets included in the ACN data. Hard flags were added during the cleaning process to flag data errors including duplicate session ID's, plugging in for zero or negative time, two sessions the same charger at the same plug-in time.
+
+Feature engineering was required. Columns engineered include: arrival_hour (when the car arrived), dwell_h (total time plugged in), charging_h (time until charging finished), idle_h (time plugged in after charing finished), avg_kw_dwell (average charging power over time intervals), local_date (when the car arrived), app_user (whether the driver entered a request in the app), and departure_error (actual departure minus stated departure). 
+
+
 
 # How did we tackle the problem?
 
