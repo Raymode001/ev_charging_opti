@@ -40,6 +40,10 @@ $$\min P \ \ \text{s.t.}\ \ \textstyle\sum_t r_{it}\Delta t = E_i,\quad 0\le r_{
 
 Median weekday: **210 → 84 kW** (95% CI on the reduction: 58.1–59.2%); robust across sensitivity scenarios
 
+# Every weekday tells the same story
+
+![One dot per weekday: the peak each method needs to deliver all energy](../results/figures/peak_distributions_observed.png){width=100%}
+
 # But an operator doesn't know the future
 
 - Cars arrive unannounced; drivers leave earlier or later than stated

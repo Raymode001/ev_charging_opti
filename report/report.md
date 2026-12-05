@@ -129,13 +129,17 @@ $$
 
 ## With perfect information, scheduling cuts the peak by ~60%
 
-![Typical weekday (79 cars, observed per-car rates): uncontrolled 199 kW vs LP 83 kW. Bottom: cars plugged in.](../results/figures/typical_day_profile_observed.png){width=88%}
+![Typical weekday (79 cars, observed per-car rates): uncontrolled 199 kW vs LP 83 kW. Bottom: cars plugged in.](../results/figures/typical_day_profile_observed.png){width=72%}
 
 With observed per-car rates, the oracle LP lowers the median weekday peak **from 210 to 84 kW: −58.5% (95% CI 58.1–59.2%)**. Equal sharing needs a 166 kW cap to deliver all energy. Reductions hold across assumptions: 49–67% for charger limits of 3.3–6.656 kW, and 63% at Caltech. A 6–8 A minimum-rate guarantee costs only 2–3 kW of peak.
 
+![Daily peak each method needs to deliver 100% of energy, one dot per weekday (297 JPL weekdays, observed car rates). Circle = median, bar = middle 50% of days. The left-hand clusters are quiet days (alternate Fridays, holidays). For equal sharing, the peak is the smallest site cap at which it delivers everything.](../results/figures/peak_distributions_observed.png){width=88%}
+
+The ranking is not just an average: optimized < equal sharing < uncontrolled holds on **296 of 297 weekdays**. Equal sharing is also the least predictable. The middle 50% of days spans 64 kW, against 15 kW for the optimized schedule and 21 kW for uncontrolled charging. Without a plan, the cap it needs depends on who happens to show up.
+
 ## Under real uncertainty, a naive optimizer is worse than a simple rule
 
-![Peak vs undelivered energy across policies (median over 297 JPL weekdays). Lower-left is better.](../results/figures/online_frontier_simple.png){width=82%}
+![Peak vs undelivered energy across policies (median over 297 JPL weekdays). Lower-left is better.](../results/figures/online_frontier_simple.png){width=66%}
 
 | Policy | Information | Peak (kW) | Unmet energy |
 |---|---|---|---|
