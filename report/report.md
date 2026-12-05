@@ -145,6 +145,19 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 | Equal sharing, cap 1.0 / 1.2 / 1.4 × oracle peak (hindsight) | 86 / 104 / 121 | 7.0 / 2.4 / 0.9% |
 | Uncontrolled | 214 | 0% |
 
+**How the policies differ.** They differ in when they decide, what information they use and how they deal with what they do not know:
+
+| Policy | Decides | Uses | Deals with uncertainty by |
+|---|---|---|---|
+| Oracle | Once, in hindsight | The whole day, known exactly | Nothing to deal with (benchmark only) |
+| Uncontrolled | Never | Nothing | Charging every car at full power on arrival |
+| Equal sharing, hindsight cap | Never (cap set after the fact) | That day's optimal peak | Benchmark only: the cap is not knowable in advance |
+| Deterministic MPC | Every 15 min or hourly | Cars present, stated departures, energy forecasts | Trusting the inputs |
+| Robust MPC | Every 15 min or hourly | The above, plus each driver's past errors | Planning for earlier departures and more energy ($\Gamma$) |
+| Adaptive MPC | Every 15 min or hourly | The above, plus the rest of the day on 4 past same weekdays | Leaving room for cars that have not arrived yet |
+| Adaptive + robust | Every 15 min or hourly | Both of the above | Both of the above |
+| Day-ahead cap + equal sharing | Once, at 03:00 | Only the 4 past same weekdays | Choosing a cap with a margin, then sharing it without forecasts |
+
 **A naive optimizer fails.** Trusting stated departures and forecast energy, the deterministic MPC leaves 11.4% of energy undelivered. Minimizing the peak means *deferring* charging, and the deferred energy is lost when drivers leave early or need more than forecast.
 
 **Robust optimization repairs it, at a price.** At $\Gamma=0.5$ unmet energy falls to 3.7% for +19 kW of peak; larger $\Gamma$ buys little more. This is the price of robustness.
@@ -160,7 +173,32 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 
 Moving from every 15 minutes to hourly costs 6–13 kW of median peak and up to 3 points of unmet energy, because cars arriving mid-hour wait and the plan reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
 
-**The best policy uses optimization to *plan*, not to micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches **91 kW with 4.9% unmet**. It lies *below* equal sharing's curve even though those caps were set in hindsight: about 5.7% unmet at the same peak. The learned cap covers a busy day (median 93 kW, also on quiet Fridays, because recent Fridays include busy ones), so it binds only when it matters. Equal sharing never defers anyone, so early departures cannot catch it out.
+**The best policy uses optimization to *plan*, not to micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches **91 kW with 4.9% unmet**. It lies *below* equal sharing's curve even though those caps were set in hindsight: about 5.7% unmet at the same peak.
+
+### The day-ahead cap in depth
+
+**How it works.** Take a Monday as an example.
+
+1. **At 03:00, look back.** The operator takes the 4 previous Mondays, using only data from before today. For each of those days and each candidate cap $C$ (in 1 kW steps), an LP computes the least energy that would have gone undelivered had the site been limited to $C$ that day.
+2. **Choose the cap (stage 1).** The operator picks the $C$ that minimizes the demand cost of the cap plus the expected cost of undelivered energy: $c\,C + \lambda\,\overline U(C)$. A kW of cap costs $c = \$8.83/21 \approx \$0.42$ per weekday and an undelivered kWh costs $\lambda = \$1$, so the cap is raised by 1 kW only while that saves more than 0.42 kWh of expected shortfall. The cap therefore covers most busy days, but not the rare extreme one.
+3. **Share it during the day (stage 2).** Every 15 minutes, the cap is split equally among the cars that are plugged in and still need energy. A car limited by its own maximum rate passes its leftover share to the others. A car stops when it is full or leaves.
+
+No driver input or forecast is used during the day. Planning scores each past day under the best possible schedule within the cap, while the day itself runs simple equal sharing. The remaining shortfall comes from this gap and from days when the cap turns out lower than the day needed.
+
+**What it achieves.**
+
+- **Peak:** The median cap is 93 kW (range 76–112 kW) and the median realized peak 91 kW, 57% below uncontrolled charging. Mondays get the highest caps (median 100 kW), Tuesdays and Thursdays the lowest (88 kW).
+- **Service:** 4.9% of energy is unmet; 87% of drivers leave fully charged, and those who do not still receive about 80% of their energy.
+- **When the cap binds:** The site reaches the cap on 87% of days. On the other days, mostly the quiet alternate Fridays, nothing is left undelivered.
+
+**Why it works.**
+
+- **It moves the hard decision to where data can answer it.** How much capacity a day needs is predictable from recent weeks; who leaves when is not. Errors average out over the 4 past days.
+- **It never defers anyone.** Every car charges from the moment it plugs in, so a driver who leaves early still leaves with something. The deterministic MPC deferred charging and lost 11.4% of the energy.
+- **It keeps a small margin.** On 73% of days, the learned cap is above that day's optimal peak (median +6 kW). This buffer is why it beats equal sharing with the hindsight cap, which has no margin at all.
+- **It is not sensitive to how the cap is chosen.** Covering the worst of the 4 past days instead gives almost the same result (91 kW, 4.9%).
+
+**Where it falls short.** Equal sharing ignores deadlines: a car about to leave gets the same share as one staying all afternoon. Giving more of the cap to cars that leave sooner could close part of the remaining 4.9%, but it needs departure information again.
 
 ## Planning the monthly cap
 
