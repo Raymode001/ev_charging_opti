@@ -99,21 +99,21 @@ where $\mu_i,\sigma_i$ are the mean and standard deviation of the driver's past 
 - **Energy:** This set is not personalized for anyone. App users are forecast to take 0.62 of their request, with the full request as the worst case. Drivers without the app get the site's mean delivered energy, with its 95th percentile as the worst case.
 - **Charging rate:** A driver with at least 3 past sessions gets their own rate estimate; everyone else gets the site median.
 
-The protection level $\Gamma$ is the same for everyone; only the center and width of each driver's set change. On the 297 test days, 92% of sessions came from drivers with their own departure history, 97% included a stated departure and 94% had their own rate estimate.
+$\Gamma$ is the same for everyone; only the center and width of each driver's set change. On the 297 test days, 92% of sessions came from drivers with their own departure history, 97% included a stated departure and 94% had their own rate estimate.
 
 **Adaptive MPC.** A two-stage stochastic program, re-solved at each re-plan, that leaves room for cars that have not arrived yet:
 
 - **Here-and-now:** The charging rates for the current block, which are the same in every scenario.
-- **Scenarios:** The rest of today as it actually unfolded on the **4 most recent same weekdays**, each equally likely.
+- **Scenarios:** The rest of today as it actually unfolded on the 4 most recent same weekdays, each equally likely.
 - **Wait-and-see:** Each scenario's later charging rates, for cars already present and for that scenario's future arrivals.
 - **Objective:** The expected peak plus a large penalty on unmet energy.
 
-This is the "learn the rest-of-day demand from data" idea. The data rejects a memoryless (Poisson) arrival model (Section 2), so we use whole historical days, which keep the time-of-day profile and the busy/quiet-day mix. Four weeks are used because last week's same weekday alone is uncorrelated with today (−0.08), owing to the alternating Fridays.
+This is the "learn the rest-of-day demand from data" idea. The data rejects a memoryless (Poisson) arrival model, so we use whole historical days, which keep the time-of-day profile and the busy/quiet-day mix. 
 
 **Re-planning cadence.** How often should the operator re-optimize?
 
 - **Every 15 minutes:** The plan reacts to essentially every arrival or departure.
-- **Hourly:** The plan is fixed for the hour, and cars arriving mid-hour wait for the next re-plan.
+- **Hourly:** The plan is fixed for the hour, and cars arriving mid-hour are included in the next re-plan.
 - **Day-ahead (once a day):** At 03:00 (stage 1), the operator commits to today's site power cap $C$, chosen by a two-stage model over the 4 most recent same weekdays: $\min_C\ c\,C + \lambda\,\overline{U}(C)$, where $\overline U(C)$ is the average unmet energy on those days under cap $C$. During the day (stage 2), $C$ is shared equally in real time, so no forecasts are needed. The weight $c/\lambda$ comes from the tariff (\$8.83/kW-month [OpenEI] ÷ 21 weekdays) against \$1 per undelivered kWh.
 
 **Planning the monthly cap.** The same two-stage model works at the monthly level: the operator commits to one cap for the month (stage 1), then schedules each day under it (stage 2). It is solved exactly over 260 weekdays of 2019 and tested on January–February 2020.
