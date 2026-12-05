@@ -49,7 +49,7 @@ Feature engineering was required. Columns engineered include: arrival_hour (when
 
 # How did we tackle the problem?
 
-We first build a model that finds the best possible schedule when the whole day is known in advance (perfect foresight). We then test realistic policies that only know what an operator would know at each moment (robust and adaptive optimization).
+We build three types of main models. The first is the nominal problem with no uncertainity. The second considers various types of uncertainities and then incorporates them into a stage 1 and stage 2 decision (robust and adaptive optimization). The third model type finds the best possible schedule when the whole day is known in advance (perfect foresight).
 
 ## Core model: a linear program that minimizes the peak
 
