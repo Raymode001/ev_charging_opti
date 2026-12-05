@@ -556,7 +556,8 @@ def s_adaptive(prs, n, g):
                           "uses the rest of the day as it actually happened on the last four same weekdays. Why four: "
                           "last week's same weekday alone is uncorrelated with today (-0.08) because of alternating "
                           "quiet Fridays. Adaptive lowers the peak a little; the shortfall barely moves, because "
-                          "departures, not arrivals, are the binding uncertainty."))
+                          "departures, not arrivals, are the binding uncertainty. Weighting the four days by how much each "
+                          "resembles today so far changes nothing: two-thirds of cars are in by 8 am."))
     # scenario diagram
     box(s, X0, 1.8, 2.5, 2.9, fill=ADA)
     text(s, X0 + 0.2, 1.95, 2.1, 2.6, [("HERE AND NOW", {"size": 12, "color": ICE, "bold": True, "space_after": 6}),
@@ -573,6 +574,13 @@ def s_adaptive(prs, n, g):
         text(s, X0 + 3.3, yy, 2.7, 0.6, f"Rest of day as {lab}", size=14, color=INK, anchor=MSO_ANCHOR.MIDDLE)
     text(s, X0, 4.9, 6.1, 0.6, "Wait-and-see: future rates per scenario, for present cars and that scenario's "
          "future arrivals. Objective: expected peak + unmet-energy penalty.", size=14, color=INK_2)
+    if "adaptive_knn_15min" in g.index:
+        kp, ku = g.loc["adaptive_knn_15min", "peak"], g.loc["adaptive_knn_15min", "unmet"]
+        text(s, X0, 5.75, 6.1, 1.0, [
+            (f"Similarity-weighted scenarios: {kp:.0f} kW, {ku:.1f}%, no change",
+             {"size": 14, "bold": True, "color": INK, "space_after": 2}),
+            ("Same 4 days, re-weighted by how much each resembles today so far. Two-thirds of cars "
+             "arrive by 8 am, before the day shows its type.", {"size": 13, "color": INK_2})])
 
     # results
     x = 7.35
@@ -612,7 +620,7 @@ def s_adaptive(prs, n, g):
 
 
 def s_cadence(prs, n, g):
-    s = content_slide(prs, n, "Re-plan every 15 minutes: hourly costs 6–13 kW of peak",
+    s = content_slide(prs, n, "Re-plan every 15 minutes: hourly costs 5–13 kW of peak",
                       "Median over 297 weekdays · blue = re-plan every 15 min, gray = hourly", notes=(
                           "Re-planning often matters: re-planning only once an hour is clearly worse on both peak and "
                           "delivery. Honest caveat: in our simulator a car arriving between hourly plans waits until the "
@@ -736,7 +744,7 @@ def s_tried(prs, n):
         ("Per-driver σ intervals", "Better than deterministic; still above equal sharing",
          "Departure errors are heavy-tailed (σ ≈ 2.3 h)"),
         ("Poisson arrivals", "Variance / mean of daily arrivals: 5.4", "Use real past days as scenarios"),
-        ("Hourly re-planning", "+6–13 kW of peak, up to +3 points unmet", "Re-plan every 15 min"),
+        ("Hourly re-planning", "+5–13 kW of peak, up to +3 points unmet", "Re-plan every 15 min"),
     ]
     gap = 0.3
     w, h = (XW - 2 * gap) / 3, 2.3

@@ -1,7 +1,7 @@
 ---
 title: "Charging Under Uncertainty"
 subtitle: "Peak-minimizing EV scheduling at a workplace site — 15.C57 Term Project"
-author: "TEAM NAMES"
+author: "Alex Groiser, Janhavi Deshpande, Raymond Gong"
 date: "December 2026"
 theme: "metropolis"
 aspectratio: 169
