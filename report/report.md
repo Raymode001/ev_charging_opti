@@ -179,7 +179,7 @@ The best policy uses optimization to plan, not to micro-manage. The day-ahead ca
 
 **How it works.** Take a Monday as an example.
 
-1. **At 03:00, look back.** The operator takes the 4 previous Mondays, using only data from before today. For each of those days and each candidate cap $C$ (in 1 kW steps), an LP computes the least energy that would have gone undelivered had the site been limited to $C$ that day.
+1. **Look back.** The operator takes the 4 previous Mondays, using only data from before today. For each of those days and each candidate cap $C$ (in 1 kW steps), an LP computes the least energy that would have gone undelivered had the site been limited to $C$ that day.
 2. **Choose the cap (stage 1).** The operator picks the $C$ that minimizes the demand cost of the cap plus the expected cost of undelivered energy: $c\,C + \lambda\,\overline U(C)$. A kW of cap costs $c = \$8.83/21 \approx \$0.42$ per weekday and an undelivered kWh costs $\lambda = \$1$, so the cap is raised by 1 kW only while that saves more than 0.42 kWh of expected shortfall. The cap therefore covers most busy days, but not the rare extreme one.
 3. **Share it during the day (stage 2).** Every 15 minutes, the cap is split equally among the cars that are plugged in and still need energy. A car limited by its own maximum rate passes its leftover share to the others. A car stops when it is full or leaves.
 
@@ -221,16 +221,9 @@ With the tariff weight, the two-stage cap is **102 kW**, which fully serves 95% 
 
 # Limitations
 
-- **Energy target:** The energy target is what each car actually took, which may be less than its driver wanted (it is capped by the stay, the car and ACN's own scheduler).
-- **Minimum rate:** The minimum-rate constraint is a progress guarantee, not a per-slot hardware minimum.
-- **Scope:** We study a single site (JPL), on weekdays only, before COVID.
-
-# If we had another week
-
-- Model electricity-price uncertainty, charger derating and supply cuts (these need synthetic data).
-- Add departure scenarios inside the adaptive model.
-- Validate the policies on the Caltech campus garage.
-- Model the discrete (MIP) pilot signals of some chargers.
+**Energy target:** The energy target is what each car actually took, which may be less than its driver wanted (it is capped by the stay, the car and ACN's own scheduler).
+**Minimum rate:** The minimum-rate constraint is a progress guarantee, not a per-slot hardware minimum.
+**Scope:** The study covers a single site (JPL), on weekdays only, before COVID.
 
 # References {-}
 
