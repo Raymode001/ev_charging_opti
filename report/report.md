@@ -120,15 +120,15 @@ This is the "learn the rest-of-day demand from data" idea. The data rejects a me
 
 # What are the key findings?
 
-We first show what is possible with perfect information, then how much of it survives when the future is unknown.
+We first show what is possible with perfect information, then how well our models perform relative to perfect informmation and the naive solution.
 
 ## With perfect information, scheduling cuts the peak by 58%
 
 ![Site power on a typical weekday (79 cars). Bottom: cars plugged in.](../results/figures/final_typical_day.png){width=70%}
 
-With the 6 A minimum-progress guarantee, the oracle lowers the median weekday peak **from 210 to 86 kW: −57.6% (95% CI 56.7–58.0%)**. Equal sharing needs a 166 kW cap to deliver all energy. The optimized schedule beats equal sharing, which beats uncontrolled charging, on 296 of 297 weekdays.
+With the 6 A minimum-progress guarantee, the oracle lowers the median weekday peak **from 210 to 86 kW: −57.6% (95% CI 56.7–58.0%)**. Equal sharing needs a 166 kW cap to deliver all energy. The optimized schedule needs a lower peak than both equal sharing and uncontrolled charging on 296 of 297 weekdays. The exception is Labor Day 2019, with only 5 cars, when all three peaks are about 12 kW. Equal sharing never needs more than uncontrolled charging.
 
-![Peak each method needs to deliver every car's energy, one dot per weekday. Circle = median; bar = middle 50% of days. Left clusters are quiet days.](../results/figures/final_peak_distributions.png){width=86%}
+![Peak power each method needs to deliver every car's energy. Each dot is one weekday; the circle marks the median and the bar spans the middle 50% of days. The dots on the left are quiet days, such as the alternate Fridays off and holidays.](../results/figures/final_peak_distributions.png){width=86%}
 
 ## Under real uncertainty
 
