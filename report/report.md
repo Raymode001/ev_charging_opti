@@ -49,7 +49,7 @@ Feature engineering was required. Columns engineered include: arrival_hour (when
 
 # How did we tackle the problem?
 
-We first build a model that finds the best possible schedule when the whole day is known in advance. We then test realistic policies that only know what an operator would know at each moment.
+We first build a model that finds the best possible schedule when the whole day is known in advance (perfect foresight). We then test realistic policies that only know what an operator would know at each moment (robust and adaptive optimization).
 
 ## Core model: a linear program that minimizes the peak
 
