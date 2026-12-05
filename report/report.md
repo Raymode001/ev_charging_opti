@@ -53,7 +53,7 @@ We build three types of main models. The first is the nominal problem with no un
 
 ## Core model: a linear program that minimizes the peak
 
-The model decides how much power each car receives in every 15-minute slot of the day. Days run 03:00–03:00 in 15-minute slots ($\Delta t = 0.25$ h). The decision $r_{it}$ is car $i$'s average power in slot $t$; $a_{it}\in[0,1]$ is the fraction of the slot it is plugged in; $p_i$ is its maximum rate; $E_i$ its energy need.
+The model decides how much power each car receives in every 15-minute slot of the day. Days run in 15-minute slots ($\Delta t = 0.25$ h). The decision $r_{it}$ is car $i$'s average power in slot $t$; $a_{it}\in[0,1]$ is the fraction of the slot it is plugged in; $p_i$ is its maximum rate; $E_i$ its energy need.
 
 $$
 \min_{r,P}\ P\quad\text{s.t.}\quad \sum_i r_{it}\le P,\qquad \sum_t r_{it}\Delta t = E_i,\qquad 0\le r_{it}\le a_{it}p_i,
@@ -62,7 +62,7 @@ $$
 \sum_{s\le t} r_{is}\Delta t\ \ge\ \min\Big(E_i,\ r_{\min}\sum_{s\le t}a_{is}\Delta t\Big)\qquad(r_{\min}=6\text{ A}=1.25\text{ kW}).
 $$
 
-The last constraint is a minimum-progress guarantee, our continuous approximation of a minimum charging rate. By any moment, each car has received at least what charging at 6 A since plug-in would have delivered (or its full need), which protects drivers who leave early. It is needed: without it, 45% of cars fall behind that pace in the optimal schedule. It is *not* the hardware rule "off or at least 6 A in every slot": a car that is ahead of the pace may briefly charge below 6 A (4.9% of charging slots in the perfect-information schedule). Enforcing that rule exactly needs binary variables, i.e., a mixed-integer program (MIP).
+The last constraint is a minimum-progress guarantee, our continuous approximation of a minimum charging rate. Without it, 45% of cars fall behind the pace in the optimal schedule. 
 
 **Benchmarks.** We compare against two simple rules that need no optimization:
 
@@ -74,15 +74,15 @@ The last constraint is a minimum-progress guarantee, our continuous approximatio
 | Energy target = delivered kWh (what the car took) | Requested kWh | Requests are inflated (×1.6) and often exceed what the stay allows |
 | Fractional slot availability $a_{it}$ | Rounding times to slots | Rounding made 4.3% of sessions infeasible |
 | Per-car rate from data | 6.656 kW for all | Real cars are slower; uniform rates inflate the baseline peak by ~45 kW |
-| LP with minimum *progress* | Semi-continuous MIP (off or at least 6 A) | Same service guarantee for early leavers; stays an LP (~0.01 s per day). Per-slot hardware minimum not enforced |
+| LP with minimum progress | Semi-continuous MIP | Same service guarantee for early leavers; stays an LP (~0.01 s per day). Per-slot hardware minimum not enforced |
 
 ## Simulating reality
 
-The LP above knows every arrival, departure and energy need in advance, so it is an oracle: the best any schedule could do. No operator has this information, so every other policy is simulated causally on each of the 297 days, replaying the day as it happened:
+The LP above knows every arrival, departure and energy need in advance, so it is an oracle: the best any schedule could do. No operator has this information, so the perfect foresight model is not realistic. The realistic models include:
 
 - **At each re-plan, the controller knows only:** The cars that have arrived, each driver's first stated departure, a forecast of their energy need (0.62 × request, or the historical mean without the app) and an estimate of each car's charging rate from that driver's past sessions.
 - **Calibration:** All forecasts and per-driver statistics, including charging rates and the past days used for the day-ahead cap, use only sessions that ended before that day.
-- **Reality:** Cars leave at their *actual* time, draw at most their *true* charging rate and take at most their *true* need. **Unmet energy** is what a car lacked when it left.
+- **Reality:** Cars leave at their actual time, draw at most their *true* charging rate and take at most their true need. Unmet energy is what a car lacked when it left.
 
 We compare four families of policies, each re-planned at different frequencies:
 
@@ -90,7 +90,7 @@ We compare four families of policies, each re-planned at different frequencies:
 
 **Robust MPC.** Instead of trusting each driver's inputs, the controller protects against them being wrong. Each car's departure and energy lie in an uncertainty set built from that driver's history:
 $$d_i \ \ge\ \text{stated}_i + \mu_i - \Gamma\sigma_i,\qquad E_i\ \le\ E^f_i + \min(\Gamma,1)\,(E^{\text{req}}_i - E^f_i),$$
-where $\mu_i,\sigma_i$ are the mean and standard deviation of the driver's past departure errors. Each energy constraint involves one car only, so the constraint-wise robust counterpart plans for the worst case in the set: finish earlier and plan for more energy. A budget across cars collapses to the same thing, since no constraint links two cars. $\Gamma$ sets the protection level.
+where $\mu_i,\sigma_i$ are the mean and standard deviation of the driver's past departure errors. Each energy constraint involves one car only, so the constraint-wise robust counterpart plans for the worst case in the set: finish earlier and plan for more energy. $\Gamma$ accounts for how much uncertainity the plan protects against.
 
 **What if we know nothing about a driver?** The uncertainty set is personal only when the driver has enough history. Otherwise, the controller falls back on what it knows about the site as a whole. All of these statistics come from sessions that ended before the day being planned.
 
