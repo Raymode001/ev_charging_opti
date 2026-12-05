@@ -202,7 +202,7 @@ No driver input or forecast is used during the day. Planning scores each past da
 
 ## Planning the monthly cap
 
-With the tariff weight, the two-stage cap is **102 kW**, which fully serves 95% of 2019 weekdays. Out of sample (January–February 2020), it leaves 1.0 kWh per day undelivered and falls short on 4.7% of days. Planning for the **average** day (78 kW) leaves 106 kWh per day undelivered and falls short on 70% of days. Covering the **worst** day costs 113 kW. The optimal cap is a high quantile of the daily-peak distribution, as in a newsvendor problem.
+With the tariff weight, the two-stage cap is 102 kW, which fully serves 95% of 2019 weekdays. Out of sample (January–February 2020), it leaves 1.0 kWh per day undelivered and falls short on 4.7% of days. Planning for the average day (78 kW) leaves 106 kWh per day undelivered and falls short on 70% of days. Covering the **worst** day costs 113 kW. The optimal cap is a high quantile of the daily-peak distribution, as in a newsvendor problem.
 
 # Related work
 
