@@ -171,9 +171,9 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 
 ![Re-planning cadence: once a day, hourly (faded), every 15 minutes (solid).](../results/figures/final_cadence.png){width=92%}
 
-Moving from every 15 minutes to hourly costs 6–13 kW of median peak and up to 3 points of unmet energy, because cars arriving mid-hour wait and the plan reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
+Moving from every 15 minutes to hourly costs 6–13 kW of median peak and up to 3 points of unmet energy. The cars arriving mid-hour are not included until the next time interval. The plan also reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
 
-**The best policy uses optimization to *plan*, not to micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches **91 kW with 4.9% unmet**. It lies *below* equal sharing's curve even though those caps were set in hindsight: about 5.7% unmet at the same peak.
+The best policy uses optimization to plan, not to micro-manage. The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches 91 kW with 4.9% unmet. It lies below equal sharing's curve even though those caps were set in hindsight, about 5.7% unmet at the same peak.
 
 ### The day-ahead cap in depth
 
