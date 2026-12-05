@@ -108,6 +108,11 @@ $\Gamma$ is the same for everyone; only the center and width of each driver's se
 
 This is the "learn the rest-of-day demand from data" idea. The data rejects a memoryless (Poisson) arrival model, so we use whole historical days, which keep the time-of-day profile and the busy/quiet-day mix. 
 
+**Similarity-weighted scenarios.** The 4 past weekdays do not have to be equally likely. A quiet morning predicts a quiet afternoon, so this variant keeps the same 4 days but re-weights them at every re-plan by how closely each one resembled today so far:
+
+- **Similarity:** It compares the cars that have arrived, the energy they requested and the stays they stated, which are all known at plug-in.
+- **Weights:** A day that looks more like today counts more (a Gaussian kernel on the distance), and the weights are normalized to probabilities. Before the first car arrives, the 4 days are equally likely.
+
 **Re-planning cadence.** How often should the operator re-optimize?
 
 - **Every 15 minutes:** The plan reacts to essentially every arrival or departure.
@@ -137,8 +142,8 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 | Oracle (perfect information) | 86 | 0% |
 | Deterministic MPC | 96 | 11.4% |
 | Robust MPC, $\Gamma$ = 0.5 / 1 / 1.5 | 115 / 146 / 166 | 3.7 / 1.8 / 1.6% |
-| Adaptive MPC | 92 | 10.6% |
-| Adaptive + robust ($\Gamma=0.5$) | 110 | 3.3% |
+| Adaptive MPC, equal / similarity-weighted scenarios | 92 / 92 | 10.6 / 10.5% |
+| Adaptive + robust ($\Gamma=0.5$), equal / similarity-weighted | 110 / 110 | 3.3 / 3.3% |
 | **Day-ahead two-stage cap + equal sharing** (plan once a day) | **91** | **4.9%** |
 | Equal sharing, cap 1.0 / 1.2 / 1.4 × oracle peak (hindsight) | 86 / 104 / 121 | 7.0 / 2.4 / 0.9% |
 | Uncontrolled | 214 | 0% |
@@ -153,6 +158,7 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 | Deterministic MPC | Every 15 min or hour | Cars present, stated departures, energy forecasts | Trusting the inputs |
 | Robust MPC | Every 15 min or hour | The above, plus each driver's past errors | Planning for earlier departures and more energy ($\Gamma$) |
 | Adaptive MPC | Every 15 min or hour | The above, plus the rest of the day on 4 past same weekdays | Leaving room for cars that have not arrived yet |
+| Adaptive MPC, similarity-weighted | Every 15 min or hour | The above, plus how closely each past day resembles today so far | Giving more weight to the past days that look like today |
 | Adaptive + robust | Every 15 min or hour | Both of the above | Both of the above |
 | Day-ahead cap + equal sharing | Once, at 03:00 | Only the 4 past same weekdays | Choosing a cap with a margin, then sharing it without forecasts |
 
@@ -164,12 +170,13 @@ With the 6 A minimum-progress guarantee, the oracle lowers the median weekday pe
 
 - **Alone:** Anticipating the rest of the day's arrivals lowers the peak by 2.3 kW compared with the deterministic MPC on the same day (lower peak on 67% of days). Unmet energy is about the same (−0.1 points).
 - **With robust departures and energy ($\Gamma=0.5$):** It reaches 110 kW and 3.3% unmet, the best real-time optimizer.
+- **With similarity weights:** Weighting the 4 days by how much each resembles today changes almost nothing. On the same day, the median difference from equal weights is 0 kW and 0 points. By the time a day shows whether it is busy or quiet, most cars have already arrived (the garage fills by about 8 am), so little of the future is left to re-weight.
 
 **Re-planning frequency matters.**
 
 ![Re-planning cadence: once a day, hourly (faded), every 15 minutes (solid).](../results/figures/final_cadence.png){width=92%}
 
-Moving from every 15 minutes to hourly costs 6–13 kW of median peak and up to 3 points of unmet energy. The cars arriving mid-hour are not included until the next time interval. The plan also reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
+Moving from every 15 minutes to hourly costs 5–13 kW of median peak and up to 3 points of unmet energy. The cars arriving mid-hour are not included until the next time interval. The plan also reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
 
 **The best policy plans, it doesn't micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches 91 kW with 4.9% unmet. It lies below equal sharing's curve even though those caps were set in hindsight, about 5.7% unmet at the same peak.
 
@@ -258,4 +265,4 @@ Three limitations qualify these results. First, the energy target is what each c
 
 The team made all modelling decisions and verified the results.
 
-**Reproducibility.** github.com/Raymode001/ev_charging_opti (branch `full-project-with-raw-data`). `python -m acn.run_final` reproduces Section 4.2; `notebooks/main_results.ipynb` builds every figure; `python -m pytest` runs the tests.
+**Reproducibility.** github.com/Raymode001/ev_charging_opti (branch `full-project-with-raw-data`). `python -m acn.run_final` reproduces Section 4.2 (`--set knn` adds the similarity-weighted rows); `notebooks/main_results.ipynb` builds every figure; `python -m pytest` runs the tests.

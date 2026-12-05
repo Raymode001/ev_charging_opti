@@ -79,11 +79,14 @@ def adaptive_plan(a: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float, pe
     """Two-stage adaptive plan; returns the here-and-now rates (n, k).
 
     a: (n, W) believed availability of present cars from now on; scen: per scenario
-    (availability (m, W) of that scenario's future cars, energy (m,), max rate (m,)).
+    (availability (m, W) of that scenario's future cars, energy (m,), max rate (m,)[, probability]).
+    Without the optional 4th element every scenario has probability 1/K.
     """
     n, W = a.shape
     k = min(k, W)
     K = max(len(scen), 1)
+    prob = np.array([s[3] if len(s) > 3 else 1.0 for s in scen] or [1.0], float)
+    prob = prob / prob.sum()
     ub = a * p[:, None]
     cost, lo, hi, row_lo, row_hi = [], [], [], [], []
     rows, cols, vals = [], [], []
@@ -109,14 +112,15 @@ def adaptive_plan(a: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float, pe
     # Wait-and-see slots for present cars: y[i, j] for j >= k.
     yi, yj = np.nonzero(ub[:, k:] > 0)
     yj = yj + k
-    for a_s, e_s, p_s in (scen or [(np.zeros((0, W)), np.zeros(0), np.zeros(0))]):
-        P = add_cols(1.0 / K, peak, INF)
+    for s_idx, (a_s, e_s, p_s, *_) in enumerate(scen or [(np.zeros((0, W)), np.zeros(0), np.zeros(0))]):
+        w_s = prob[s_idx]
+        P = add_cols(w_s, peak, INF)
         load = add_rows(np.full(W, -INF), np.zeros(W))
         rows.extend(load + np.arange(W))
         cols.extend(np.full(W, P))
         vals.extend(-np.ones(W))
         e_rows = add_rows(rem, rem)
-        u = add_cols(np.full(n, BIG_M / K), 0.0, INF)
+        u = add_cols(np.full(n, BIG_M * w_s), 0.0, INF)
         rows.extend(e_rows + np.arange(n))
         cols.extend(u + np.arange(n))
         vals.extend(np.ones(n))
@@ -125,7 +129,7 @@ def adaptive_plan(a: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float, pe
         rows.extend(np.r_[e_rows + xi, load + xj])
         cols.extend(np.r_[xc, xc])
         vals.extend(np.r_[np.full(len(xi), dt_h), np.ones(len(xi))])
-        y0 = add_cols(EPS * dt_h * (yj + 1) / K, 0.0, ub[yi, yj])
+        y0 = add_cols(EPS * dt_h * (yj + 1) * w_s, 0.0, ub[yi, yj])
         yc = y0 + np.arange(len(yi))
         rows.extend(np.r_[e_rows + yi, load + yj])
         cols.extend(np.r_[yc, yc])
@@ -138,11 +142,11 @@ def adaptive_plan(a: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float, pe
             zub[:, :k] = 0.0
             zi, zj = np.nonzero(zub > 0)
             se = add_rows(e_s, e_s)
-            v = add_cols(np.full(m, BIG_M / K), 0.0, INF)
+            v = add_cols(np.full(m, BIG_M * w_s), 0.0, INF)
             rows.extend(se + np.arange(m))
             cols.extend(v + np.arange(m))
             vals.extend(np.ones(m))
-            z0 = add_cols(EPS * dt_h * (zj + 1) / K, 0.0, zub[zi, zj])
+            z0 = add_cols(EPS * dt_h * (zj + 1) * w_s, 0.0, zub[zi, zj])
             zc = z0 + np.arange(len(zi))
             rows.extend(np.r_[se + zi, load + zj])
             cols.extend(np.r_[zc, zc])
@@ -156,8 +160,13 @@ def adaptive_plan(a: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float, pe
 def run(inst: Instance, arrive: np.ndarray, depart: np.ndarray, dep_est: np.ndarray,
         E_plan: np.ndarray, E_up: np.ndarray, k: int = 1, planner=mpc_plan,
         scenarios: list[Scenario] | None = None, r_min_kw: float = 0.0,
-        p_plan: np.ndarray | None = None) -> ControlResult:
-    """Simulate one day. Times are epoch ns; dep_est may contain NaN (= unknown: end of day)."""
+        p_plan: np.ndarray | None = None, scenario_fn=None) -> ControlResult:
+    """Simulate one day. Times are epoch ns; dep_est may contain NaN (= unknown: end of day).
+
+    scenario_fn (optional, adaptive only): called at each re-plan with the current slot's end
+    (epoch ns); returns [(Scenario, probability), ...] chosen from what is known by then
+    (acn/knn_scenarios.py). Without it, `scenarios` are used with equal probabilities.
+    """
     T, dt = inst.T, pd.Timedelta(hours=inst.dt_h)
     step = int(dt / pd.Timedelta(nanoseconds=1))
     s0 = ns(inst.slot_starts)
@@ -193,11 +202,13 @@ def run(inst: Instance, arrive: np.ndarray, depart: np.ndarray, dep_est: np.ndar
                 scen = None
                 if planner is adaptive_plan:
                     scen = []
-                    for sc in scenarios or []:
+                    chosen = scenario_fn(slot_end) if scenario_fn is not None else \
+                        [(sc, 1.0) for sc in scenarios or []]
+                    for sc, w_sc in chosen:
                         fut = sc.arrive >= slot_end
                         a_s = availability(sc.arrive[fut], np.minimum(sc.depart[fut], end),
                                            inst.slot_starts[t:], dt) if fut.any() else np.zeros((0, T - t))
-                        scen.append((a_s, sc.energy[fut], sc.p_max[fut]))
+                        scen.append((a_s, sc.energy[fut], sc.p_max[fut], w_sc))
                 rem = np.maximum(target[idx] - got[idx], 0)
                 lb = None
                 if r_min_kw > 0:
