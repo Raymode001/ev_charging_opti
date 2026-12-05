@@ -49,7 +49,7 @@ Feature engineering was required. Columns engineered include: arrival_hour (when
 
 # How did we tackle the problem?
 
-We build three types of main models. The first is the nominal problem with no uncertainity. The second considers various types of uncertainities and then incorporates them into a stage 1 and stage 2 decision (robust and adaptive optimization). The third model type finds the best possible schedule when the whole day is known in advance (perfect foresight).
+We first find the best possible schedule when the whole day is known in advance (perfect foresight). Although it is not a realistic model, it helps to create a solid comparison to the deterministic and adaptive optimization models. We then consider various types of uncertainities and then incorporate them into a stage 1 and stage 2 decision (robust and adaptive optimization). 
 
 ## Core model: a linear program that minimizes the peak
 
@@ -114,7 +114,7 @@ This is the "learn the rest-of-day demand from data" idea. The data rejects a me
 
 - **Every 15 minutes:** The plan reacts to essentially every arrival or departure.
 - **Hourly:** The plan is fixed for the hour, and cars arriving mid-hour are included in the next re-plan.
-- **Day-ahead (once a day):** At 03:00 (stage 1), the operator commits to today's site power cap $C$, chosen by a two-stage model over the 4 most recent same weekdays: $\min_C\ c\,C + \lambda\,\overline{U}(C)$, where $\overline U(C)$ is the average unmet energy on those days under cap $C$. During the day (stage 2), $C$ is shared equally in real time, so no forecasts are needed. The weight $c/\lambda$ comes from the tariff (\$8.83/kW-month [OpenEI] ÷ 21 weekdays) against \$1 per undelivered kWh.
+- **Day-ahead (once a day):** The operator commits to today's site power cap $C$, chosen by a two-stage model over the 4 most recent same weekdays: $\min_C\ c\,C + \lambda\,\overline{U}(C)$, where $\overline U(C)$ is the average unmet energy on those days under cap $C$. During the day (stage 2), $C$ is shared equally in real time, so no forecasts are needed. The weight $c/\lambda$ comes from the tariff against \$1 per undelivered kWh.
 
 **Planning the monthly cap.** The same two-stage model works at the monthly level: the operator commits to one cap for the month (stage 1), then schedules each day under it (stage 2). It is solved exactly over 260 weekdays of 2019 and tested on January–February 2020.
 
