@@ -1,7 +1,7 @@
 ---
 title: "Charging Under Uncertainty: Peak-Minimizing EV Scheduling at a Workplace Site"
-subtitle: "15.C57 Optimization — Term Project Technical Report (DRAFT)"
-author: "TEAM NAMES — Video: VIDEO LINK"
+subtitle: "15.C57 Optimization — Term Project Technical Report"
+author: "Alex Groiser, Janhavi Deshpande, Raymond Gong — Video: VIDEO LINK"
 date: "December 2026"
 geometry: margin=0.9in
 fontsize: 11pt
@@ -14,24 +14,21 @@ header-includes:
 ---
 
 # Which problem did we address?
+We study how to schedule electric vehicle charging at a workplace charging site so that the site's **peak electricity demand** is minimized, while every driver still leaves with the energy they need. This is a “flattening the curve” problem, similar to the hospital capacity problem during Covid. This provides a more stabilized energy usage, not necessarily decreased energy usage. It reduces the stress on an energy source/center at a given time.  For instance, if every car charges at full power the moment it plugs in, the morning rush hour creates a sharp spike, although most cars stay parked 7–9 hours and need only a fraction of that time to charge.
 
-A workplace charging garage must be built and contracted for its **peak power**. If every car charges at full power the moment it plugs in, the morning arrival wave creates a sharp spike, although most cars stay parked 7–9 hours and need only a fraction of that time to charge.
+The scheduling problem figures out which customers to prioritize based on their need for power (based on car charge), charging capacity of car, and predicted or scheduled time spent on charging. It uses real charging sessions to measure how much a planned schedule relative to an unscheduled session can improve on charging that starts as soon as a car plugs in.
 
-We ask: **how far can scheduling lower the daily peak while every driver still gets their energy, and how much of that survives the uncertainty of real operations?** Real operations mean:
+We ask: **How far can scheduling lower the daily peak while ensuring each driver receives their specific energy demand? How much of that survives the uncertainty that can occur real-world scenarios?** Real world scenarios include:
 
-- cars arrive unannounced;
-- drivers leave earlier or later than they said;
-- drivers ask for more energy than they actually take.
+- Cars arrive unannounced.
+- Drivers leave earlier or later than stated on the scheduling app.
+- Drivers ask for more energy than they actually need.
 
-The decision-maker is the site operator. We measure success in **kW of peak** and **% of energy not delivered**.
-
-# Why does it matter?
-
-Peak power sizes transformers and wiring, and drives demand charges (SCE TOU-8 Option E: \$8.83/kW-month [OpenEI]). Smart charging is already deployed at more than 100 sites [3]. But with perfect foresight, finding a lower peak is easy. The real question is **which policy holds up when the future is unknown**: the setting of robust and adaptive optimization (L13–L15).
+We measure success in **kW of peak** and **% of energy not delivered**. The real question is **which policy holds up when the future is unknown**: the setting of robust and adaptive optimization.
 
 # Which data did we use?
 
-**ACN-Data** [1]: real sessions from Caltech's Adaptive Charging Network (68,745 sessions; API download, 28 automated integrity checks).
+**ACN-Data** [1]: Real sessions from Caltech's Adaptive Charging Network (68,745 sessions; API download). The optimization is run on the Jet Propulsion Lab (JPL) charging station (33,638 recorded sessions).
 
 - **Main site:** the JPL garage, weekdays January 2019 – February 2020: 297 days, about 65 cars per weekday on 52 chargers.
 - **Each session:** plug-in and unplug times, energy delivered, driver ID and, for app users (97%), the driver's stated departure and requested energy, given at plug-in.
