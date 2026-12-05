@@ -24,7 +24,7 @@ We ask: **How far can scheduling lower the daily peak while ensuring each driver
 - Drivers leave earlier or later than stated on the scheduling app.
 - Drivers ask for more energy than they actually need.
 
-We measure success in **kW of peak** and **% of energy not delivered**. The real question is **which policy holds up when the future is unknown**: the setting of robust and adaptive optimization.
+We measure success in kW of peak and % of energy not delivered. The real question is which policy holds up when the future is unknown: the setting of robust and adaptive optimization.
 
 # Which data did we use?
 
@@ -62,7 +62,7 @@ $$
 \sum_{s\le t} r_{is}\Delta t\ \ge\ \min\Big(E_i,\ r_{\min}\sum_{s\le t}a_{is}\Delta t\Big)\qquad(r_{\min}=6\text{ A}=1.25\text{ kW}).
 $$
 
-The last constraint is a **minimum-progress guarantee**, our continuous approximation of a minimum charging rate. By any moment, each car has received at least what charging at 6 A since plug-in would have delivered (or its full need), which protects drivers who leave early. It is needed: without it, 45% of cars fall behind that pace in the optimal schedule. It is *not* the hardware rule "off or at least 6 A in every slot": a car that is ahead of the pace may briefly charge below 6 A (4.9% of charging slots in the perfect-information schedule). Enforcing that rule exactly needs binary variables, i.e., a mixed-integer program (MIP).
+The last constraint is a minimum-progress guarantee, our continuous approximation of a minimum charging rate. By any moment, each car has received at least what charging at 6 A since plug-in would have delivered (or its full need), which protects drivers who leave early. It is needed: without it, 45% of cars fall behind that pace in the optimal schedule. It is *not* the hardware rule "off or at least 6 A in every slot": a car that is ahead of the pace may briefly charge below 6 A (4.9% of charging slots in the perfect-information schedule). Enforcing that rule exactly needs binary variables, i.e., a mixed-integer program (MIP).
 
 **Benchmarks.** We compare against two simple rules that need no optimization:
 
@@ -78,7 +78,7 @@ The last constraint is a **minimum-progress guarantee**, our continuous approxim
 
 ## Simulating reality
 
-The LP above knows every arrival, departure and energy need in advance, so it is an **oracle**: the best any schedule could do. No operator has this information, so every other policy is simulated **causally** on each of the 297 days, replaying the day as it happened:
+The LP above knows every arrival, departure and energy need in advance, so it is an oracle: the best any schedule could do. No operator has this information, so every other policy is simulated causally on each of the 297 days, replaying the day as it happened:
 
 - **At each re-plan, the controller knows only:** The cars that have arrived, each driver's first stated departure, a forecast of their energy need (0.62 × request, or the historical mean without the app) and an estimate of each car's charging rate from that driver's past sessions.
 - **Calibration:** All forecasts and per-driver statistics, including charging rates and the past days used for the day-ahead cap, use only sessions that ended before that day.
