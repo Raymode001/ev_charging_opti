@@ -46,7 +46,7 @@ Each car's maximum charging rate is estimated from its driver's history. Rates a
 
 # How did we tackle the problem?
 
-## Core model: peak-minimizing LP with a minimum charging rate
+## Core model: peak-minimizing LP with a minimum-progress guarantee
 
 Days run 03:00–03:00 in 15-minute slots ($\Delta t = 0.25$ h). The decision $r_{it}$ is car $i$'s average power in slot $t$; $a_{it}\in[0,1]$ is the fraction of the slot it is plugged in; $p_i$ is its maximum rate; $E_i$ its energy need.
 
@@ -57,7 +57,7 @@ $$
 \sum_{s\le t} r_{is}\Delta t\ \ge\ \min\Big(E_i,\ r_{\min}\sum_{s\le t}a_{is}\Delta t\Big)\qquad(r_{\min}=6\text{ A}=1.25\text{ kW}).
 $$
 
-The last constraint is the **minimum charging rate**: each car charges at least 6 A from plug-in until it is full, which protects drivers who leave early. Written as minimum progress it stays linear. It is needed: without it, 36% of cars have at least one slot below 6 A in the optimal schedule.
+The last constraint is a **minimum-progress guarantee**, our continuous approximation of a minimum charging rate. By any moment, each car has received at least what charging at 6 A since plug-in would have delivered (or its full need), which protects drivers who leave early. It is needed: without it, 45% of cars fall behind that pace in the optimal schedule. It is *not* the hardware rule "off or at least 6 A in every slot": a car that is ahead of the pace may briefly charge below 6 A (4.9% of charging slots in the oracle). Enforcing that rule exactly needs binary variables, i.e. a MIP.
 
 **Benchmarks** (implementable without optimization):
 
@@ -66,18 +66,18 @@ The last constraint is the **minimum charging rate**: each car charges at least 
 
 | Modelling choice | Alternative | Why |
 |---|---|---|
-| Energy target = delivered kWh (true need) | Requested kWh | Requests are inflated (×1.6) and often exceed what the stay allows |
+| Energy target = delivered kWh (what the car took) | Requested kWh | Requests are inflated (×1.6) and often exceed what the stay allows |
 | Fractional slot availability $a_{it}$ | Rounding times to slots | Rounding made 4.3% of sessions infeasible |
 | Per-car rate from data | 6.656 kW for all | Real cars are slower; uniform rates inflate the baseline peak by ~45 kW |
-| LP with minimum *progress* | Semi-continuous MIP | Same protection; stays an LP solvable in ~0.01 s per day |
+| LP with minimum *progress* | Semi-continuous MIP (off or at least 6 A) | Same service guarantee for early leavers; stays an LP (~0.01 s per day). Per-slot hardware minimum not enforced |
 
 ## Simulating reality
 
 The LP above knows every arrival, departure and energy in advance, so it is an **oracle**. Every other policy is simulated **causally** on each of the 297 days:
 
-- **At each re-plan, the controller knows only:** cars that have arrived; each driver's first stated departure; a forecast of energy need (0.62 × request, or the historical mean without the app).
-- **Calibration:** forecasts and per-driver statistics use only sessions that ended before that day.
-- **Reality:** cars leave at their *actual* time and absorb at most their *true* need. **Unmet energy** is what a car lacked when it left.
+- **At each re-plan, the controller knows only:** cars that have arrived; each driver's first stated departure; a forecast of energy need (0.62 × request, or the historical mean without the app); an estimate of each car's charging rate from that driver's past sessions.
+- **Calibration:** all forecasts and per-driver statistics, including charging rates and the day-ahead cap's past days, use only sessions that ended before that day.
+- **Reality:** cars leave at their *actual* time, draw at most their *true* charging rate, and absorb at most their *true* need. **Unmet energy** is what a car lacked when it left.
 
 Four policy families, each run at different re-planning cadences:
 
@@ -114,7 +114,7 @@ This is the "learn the rest-of-day demand from data" idea. The data rejects a me
 
 ![Site power on a typical weekday (79 cars). Bottom: cars plugged in.](../results/figures/final_typical_day.png){width=70%}
 
-With the 6 A minimum rate, the oracle lowers the median weekday peak **from 210 to 86 kW: −57.6% (95% CI 56.7–58.0%)**. Equal sharing needs a 166 kW cap to deliver all energy. The ranking optimized < equal sharing < uncontrolled holds on 296 of 297 weekdays.
+With the 6 A minimum-progress guarantee, the oracle lowers the median weekday peak **from 210 to 86 kW: −57.6% (95% CI 56.7–58.0%)**. Equal sharing needs a 166 kW cap to deliver all energy. The ranking optimized < equal sharing < uncontrolled holds on 296 of 297 weekdays.
 
 ![Peak each method needs to deliver every car's energy, one dot per weekday. Circle = median; bar = middle 50% of days. Left clusters are quiet days.](../results/figures/final_peak_distributions.png){width=86%}
 
@@ -125,30 +125,30 @@ With the 6 A minimum rate, the oracle lowers the median weekday peak **from 210 
 | Policy (re-plan every 15 min unless noted) | Peak (kW) | Unmet energy |
 |---|---|---|
 | Oracle (perfect information) | 86 | 0% |
-| Deterministic MPC | 94 | 10.2% |
-| Robust MPC, $\Gamma$ = 0.5 / 1 / 1.5 | 114 / 146 / 168 | 3.1 / 1.4 / 1.2% |
-| Adaptive MPC | 90 | 8.9% |
-| Adaptive + robust ($\Gamma=0.5$) | 109 | 2.6% |
-| **Day-ahead two-stage cap + equal sharing** (plan once a day) | **91** | **4.8%** |
+| Deterministic MPC | 96 | 11.4% |
+| Robust MPC, $\Gamma$ = 0.5 / 1 / 1.5 | 115 / 146 / 166 | 3.7 / 1.8 / 1.6% |
+| Adaptive MPC | 92 | 10.6% |
+| Adaptive + robust ($\Gamma=0.5$) | 110 | 3.3% |
+| **Day-ahead two-stage cap + equal sharing** (plan once a day) | **91** | **4.9%** |
 | Equal sharing, cap 1.0 / 1.2 / 1.4 × oracle peak (hindsight) | 86 / 104 / 121 | 7.0 / 2.4 / 0.9% |
 | Uncontrolled | 214 | 0% |
 
-**A naive optimizer fails.** Trusting stated departures and forecast energy, the deterministic MPC leaves 10.2% of energy undelivered. Minimizing the peak means *deferring* charging, and the deferred energy is lost when drivers leave early or need more than forecast.
+**A naive optimizer fails.** Trusting stated departures and forecast energy, the deterministic MPC leaves 11.4% of energy undelivered. Minimizing the peak means *deferring* charging, and the deferred energy is lost when drivers leave early or need more than forecast.
 
-**Robust optimization repairs it, at a price.** At $\Gamma=0.5$ unmet energy falls to 3.1% for +20 kW of peak; larger $\Gamma$ buys little more. This is the price of robustness.
+**Robust optimization repairs it, at a price.** At $\Gamma=0.5$ unmet energy falls to 3.7% for +19 kW of peak; larger $\Gamma$ buys little more. This is the price of robustness.
 
 **Adaptive optimization helps a little on its own and more combined.**
 
-- Alone: anticipating the rest of the day's arrivals lowers the peak by 3.7 kW and unmet energy by 0.7 points against the deterministic MPC, paired by day (lower peak on 69% of days).
-- With robust departures and energy ($\Gamma=0.5$): 109 kW and 2.6% unmet, the best real-time optimizer.
+- Alone: anticipating the rest of the day's arrivals lowers the peak by 2.3 kW against the deterministic MPC, paired by day (lower peak on 67% of days); unmet energy is about the same (−0.1 points).
+- With robust departures and energy ($\Gamma=0.5$): 110 kW and 3.3% unmet, the best real-time optimizer.
 
 **Re-planning frequency matters.**
 
 ![Re-planning cadence: once a day, hourly (faded), every 15 minutes (solid).](../results/figures/final_cadence.png){width=92%}
 
-Moving from every 15 minutes to hourly costs 6–14 kW of median peak and up to 3 points of unmet energy, because cars arriving mid-hour wait and the plan reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 98% of days.
+Moving from every 15 minutes to hourly costs 6–13 kW of median peak and up to 3 points of unmet energy, because cars arriving mid-hour wait and the plan reacts late to early departures. For adaptive + robust, re-planning every 15 minutes delivers more energy on 99% of days.
 
-**The best policy uses optimization to *plan*, not to micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches **91 kW with 4.8% unmet**. It lies *below* equal sharing's curve even though those caps were set in hindsight: about 5.8% unmet at the same peak. The learned cap covers a busy day (median 92 kW, also on quiet Fridays, because recent Fridays include busy ones), so it binds only when it matters. Equal sharing never defers anyone, so early departures cannot catch it out.
+**The best policy uses optimization to *plan*, not to micro-manage.** The day-ahead cap, chosen by the two-stage model from the last 4 same weekdays and then shared equally, reaches **91 kW with 4.9% unmet**. It lies *below* equal sharing's curve even though those caps were set in hindsight: about 5.7% unmet at the same peak. The learned cap covers a busy day (median 93 kW, also on quiet Fridays, because recent Fridays include busy ones), so it binds only when it matters. Equal sharing never defers anyone, so early departures cannot catch it out.
 
 ## Planning the monthly cap
 
@@ -164,10 +164,16 @@ With the tariff weight, the two-stage cap is **102 kW**, which fully serves 95% 
 
 # What is the impact?
 
-1. **Do not deploy a peak-minimizer that trusts driver inputs.** It leaves about 10% of energy undelivered.
-2. **Learn the day's cap from recent same weekdays, then share it fairly.** It is simple, needs no driver inputs during the day, and reached 91 kW with 4.8% unmet, 57% below uncontrolled charging.
-3. **If optimizing in real time, add robustness and re-plan often.** Adaptive + robust, every 15 minutes: 109 kW, 2.6%.
+1. **Do not deploy a peak-minimizer that trusts driver inputs.** It leaves about 11% of energy undelivered.
+2. **Learn the day's cap from recent same weekdays, then share it fairly.** It is simple, needs no driver inputs during the day, and reached 91 kW with 4.9% unmet, 57% below uncontrolled charging.
+3. **If optimizing in real time, add robustness and re-plan often.** Adaptive + robust, every 15 minutes: 110 kW, 3.3%.
 4. **Size the monthly contract with a two-stage model, not the average day.** 102 kW instead of 78 kW avoids shortfalls on 70% of days.
+
+# Limitations
+
+- **Energy target:** the energy target is what each car actually took, which may be less than its driver wanted (it is capped by the stay, the car and ACN's own scheduler).
+- **Minimum rate:** the minimum-rate constraint is a progress guarantee, not a per-slot hardware minimum.
+- **Scope:** a single site (JPL), weekdays only, pre-COVID.
 
 # If we had another week
 

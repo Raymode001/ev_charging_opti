@@ -176,9 +176,14 @@ Conclusion: a single-rate Poisson model doesn't fit, so we use historical days a
   - compare re-planning **day-ahead vs hourly vs every 15 min**;
   - keep the two-stage monthly cap as a short final section;
   - focus on peak (kW), not money; the tariff (from OpenEI) sets only a trade-off weight;
-  - add the **minimum charging rate** (6 A) to every optimization policy.
+  - add a **minimum-progress guarantee** at 6 A to every optimization policy. This is a continuous stand-in for a minimum charging rate: without it 45% of cars fall behind the 6 A pace; with it none do. It does not stop a car that is ahead of pace from briefly charging below 6 A (4.9% of charging slots); that needs a MIP.
 - **From Janhavi's notebook:**
   - kept: energy forecast = 0.62 × request; the robust energy range up to the request; the train/test idea (made strictly causal with an expanding window).
   - not kept: her uncontrolled baseline, which charged only the forecast energy; day-ahead plans that know arrivals in advance; "recourse" with full hindsight.
-- **Result:** the best policy *plans* with optimization (day-ahead cap from the last 4 same weekdays, two-stage) and shares the cap fairly in real time: 91 kW, 4.8% unmet. Among real-time optimizers, adaptive + robust every 15 min is best: 109 kW, 2.6%.
+- **Result:** the best policy *plans* with optimization (day-ahead cap from the last 4 same weekdays, two-stage) and shares the cap fairly in real time: 91 kW, 4.9% unmet. Among real-time optimizers, adaptive + robust every 15 min is best: 110 kW, 3.3%.
+- **External review (Dec 5) and fixes:**
+  - the controller's charging rates are now causal (past sessions only), as are the day-ahead cap's past days. This raised real-time optimizers' unmet energy by 0.6–1.7 points; day-ahead was unchanged.
+  - minimum progress is now described as a progress guarantee, not a per-slot hardware minimum.
+  - the mean-peak comparison is no longer called VSS; train and test figures are labelled.
+  - online dollar figures are labelled as proxy scores.
 - **Files:** `acn/forecast.py`, `acn/controller.py`, `acn/day_ahead.py`, `acn/run_final.py`, `notebooks/main_results.ipynb`; report, slides and script rewritten around it.

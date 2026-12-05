@@ -14,10 +14,10 @@ It solves a plan, applies its first k slots (the here-and-now block), then re-pl
     raises its target to the car's upper estimate (E_up) once.
 Reality: each car absorbs at most its true need (inst.energy = kWhDelivered).
 
-Minimum charging rate (r_min_kw, e.g. 6 A x 208 V = 1.248 kW): a car charges at least r_min from
-plug-in until it has its (believed) need, written as minimum progress so it stays linear:
-energy delivered by the end of each slot >= min(target_i, min(r_min, p_i) x hours plugged in). At each
-re-plan this becomes lower bounds on the here-and-now block (computed slot by slot).
+Minimum-progress guarantee (r_min_kw, e.g. 6 A x 208 V = 1.248 kW), a continuous stand-in for a
+minimum charging rate: energy delivered by the end of each slot >= min(target_i, min(r_min, p_i) x
+hours plugged in). A car ahead of this pace may briefly charge below r_min; the hardware rule "off or
+>= r_min" would need binaries. At each re-plan this becomes lower bounds on the here-and-now block.
 
 Planners (`plan_fn`):
   mpc_plan       min P + M*shortfall + eps*lateness over the rest of the day (online._solve_window);
@@ -155,7 +155,8 @@ def adaptive_plan(a: np.ndarray, rem: np.ndarray, p: np.ndarray, dt_h: float, pe
 
 def run(inst: Instance, arrive: np.ndarray, depart: np.ndarray, dep_est: np.ndarray,
         E_plan: np.ndarray, E_up: np.ndarray, k: int = 1, planner=mpc_plan,
-        scenarios: list[Scenario] | None = None, r_min_kw: float = 0.0) -> ControlResult:
+        scenarios: list[Scenario] | None = None, r_min_kw: float = 0.0,
+        p_plan: np.ndarray | None = None) -> ControlResult:
     """Simulate one day. Times are epoch ns; dep_est may contain NaN (= unknown: end of day)."""
     T, dt = inst.T, pd.Timedelta(hours=inst.dt_h)
     step = int(dt / pd.Timedelta(nanoseconds=1))
@@ -163,6 +164,8 @@ def run(inst: Instance, arrive: np.ndarray, depart: np.ndarray, dep_est: np.ndar
     end = s0[-1] + step
     est = np.where(np.isnan(dep_est), end, dep_est).astype(np.int64)
     E_true = inst.energy
+    # Rates the controller *believes* (causal estimate); the car's true rate is inst.p_max.
+    p_bel = inst.p_max if p_plan is None else np.asarray(p_plan, float)
     target = np.asarray(E_plan, float).copy()  # controller's current belief of each car's need
     raised = np.zeros(inst.n, bool)
     got = np.zeros(inst.n)
@@ -199,15 +202,15 @@ def run(inst: Instance, arrive: np.ndarray, depart: np.ndarray, dep_est: np.ndar
                 lb = None
                 if r_min_kw > 0:
                     kk = min(k, a.shape[1])
-                    rate = np.minimum(r_min_kw, inst.p_max[idx])
+                    rate = np.minimum(r_min_kw, p_bel[idx])
                     hours = plugged_before[idx, t][:, None] + np.cumsum(a[:, :kk], axis=1) * inst.dt_h
                     need = np.minimum(target[idx][:, None], rate[:, None] * hours) - got[idx][:, None]
                     lb = np.zeros((len(idx), kk))
                     done = np.zeros(len(idx))
                     for j in range(kk):  # slot by slot: just enough to stay on the minimum pace
-                        lb[:, j] = np.clip((need[:, j] - done) / inst.dt_h, 0, a[:, j] * inst.p_max[idx])
+                        lb[:, j] = np.clip((need[:, j] - done) / inst.dt_h, 0, a[:, j] * p_bel[idx])
                         done += lb[:, j] * inst.dt_h
-                plan = planner(a, rem, inst.p_max[idx], inst.dt_h, peak, k, scen, lb)
+                plan = planner(a, rem, p_bel[idx], inst.dt_h, peak, k, scen, lb)
                 plan_idx, plan_t0, plan_a0 = idx, t, a
                 solves += 1
         if plan is None or t - plan_t0 >= plan.shape[1]:
@@ -218,6 +221,7 @@ def run(inst: Instance, arrive: np.ndarray, depart: np.ndarray, dep_est: np.ndar
         a_bel = plan_a0[:, j]
         frac = np.divide(a_act, a_bel, out=np.zeros_like(a_act), where=a_bel > 0)
         r = plan[:, j] * np.minimum(frac, 1.0)
+        r = np.minimum(r, a_act * inst.p_max[idx])  # a car cannot draw more than it truly can
         r = np.minimum(r, np.maximum(E_true[idx] - got[idx], 0) / inst.dt_h)  # a full car stops
         R[idx, t] = r
         got[idx] += r * inst.dt_h

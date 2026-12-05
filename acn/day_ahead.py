@@ -20,14 +20,20 @@ from acn.stochastic import StageTwo
 
 
 def past_same_weekdays(sessions: pd.DataFrame, site: str, today_start: pd.Timestamp, k: int,
-                       rate_col: str | None, max_weeks: int = 8) -> list[tuple[pd.Timestamp, Instance]]:
+                       rate_col: str | None, max_weeks: int = 8,
+                       rate_fn=None) -> list[tuple[pd.Timestamp, Instance]]:
+    """The k most recent same weekdays with sessions. rate_fn(day_start) -> per-session rates (kW)
+    lets each past day use rates estimated only from data before that day (causal)."""
     out = []
     for w in range(1, max_weeks + 1):
         if len(out) == k:
             break
         day = (today_start - pd.DateOffset(weeks=w)).tz_localize(None).normalize()
         s, e = day_starts(day, day + pd.Timedelta(days=1))
-        inst = build_instance(sessions, site, s, e, rate_col=rate_col)
+        if rate_fn is not None:
+            inst = build_instance(sessions.assign(_rate=rate_fn(s)), site, s, e, rate_col="_rate")
+        else:
+            inst = build_instance(sessions, site, s, e, rate_col=rate_col)
         if inst.n:
             out.append((s, inst))
     return out

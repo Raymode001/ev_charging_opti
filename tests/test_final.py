@@ -103,12 +103,14 @@ def sessions():
         rows.append({"sessionID": f"a{k}", "userID": "a", "connectionTime": day,
                      "requestedDeparture_first": day + pd.Timedelta(hours=8),
                      "disconnectTime": day + pd.Timedelta(hours=9 + 0.1 * k),
-                     "kWhDelivered": 10.0, "kWhRequested_first": 20.0})
+                     "kWhDelivered": 10.0, "kWhRequested_first": 20.0,
+                     "avg_kw_charging": 3.0 + 0.2 * k, "charging_h": 3.0})
     today = t0 + pd.Timedelta(days=30)
     rows.append({"sessionID": "new", "userID": "a", "connectionTime": today,
                  "requestedDeparture_first": today + pd.Timedelta(hours=8),
                  "disconnectTime": today + pd.Timedelta(hours=2),  # the future: must not be used
-                 "kWhDelivered": 3.0, "kWhRequested_first": 20.0})
+                 "kWhDelivered": 3.0, "kWhRequested_first": 20.0,
+                 "avg_kw_charging": 6.5, "charging_h": 0.5})  # fast future session: must be ignored
     return pd.DataFrame(rows), today
 
 
@@ -117,6 +119,8 @@ def test_calibration_uses_only_the_past():
     cal = calibrate(df, today.normalize())
     assert cal.user_mu["a"] == pytest.approx(np.mean([1 + 0.1 * k for k in range(6)]))
     assert cal.ratio == pytest.approx(0.5)
+    past_rates = pd.Series([3.0 + 0.2 * k for k in range(6)])
+    assert cal.user_rate["a"] == pytest.approx(past_rates.quantile(0.9))  # the 6.5 kW future session is excluded
 
 
 def test_plan_inputs_deterministic_and_robust():
@@ -155,3 +159,13 @@ def test_minimum_rate_keeps_pace_from_plug_in():
     ada = run(inst, a, d, d.astype(float), inst.energy, inst.energy, k=4, planner=adaptive_plan,
               scenarios=[], r_min_kw=2.0)
     assert (np.cumsum(ada.R[0]) * 0.25 >= np.minimum(2.0, 0.5 * np.arange(1, 9)) - 1e-6).all()
+
+
+def test_controller_plans_with_believed_rate_but_car_draws_true_rate():
+    # Controller believes 4 kW, car can only take 2 kW: realized power never exceeds 2 kW.
+    inst = toy([[1] * 4], [2.0], p_max=2.0)
+    a, d = np.array([edge(inst, 0)]), np.array([edge(inst, 3, True)])
+    res = run(inst, a, d, d.astype(float), inst.energy, inst.energy, k=1, planner=mpc_plan,
+              p_plan=np.array([4.0]))
+    assert res.R.max() <= 2.0 + 1e-9
+    assert evaluate(inst, res.R)["over_rate_or_absent"] == 0

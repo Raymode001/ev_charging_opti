@@ -1,11 +1,13 @@
 """Final experiment: one storyline, uncertain departures AND energy needs, three re-planning cadences.
 
-Per JPL weekday (2019-01 -> 2020-02), with per-car observed charging rates and forecasts calibrated
-only on sessions that ended before that day (acn/forecast.py):
+Per JPL weekday (2019-01 -> 2020-02). Physics and the oracle use each car's true rate (acn/rates.py,
+all data); every online controller only knows forecasts calibrated on sessions that ended before
+that day (acn/forecast.py): departures, energy needs AND charging rates.
 
     oracle            offline LP, knows every arrival, departure and true energy (lower bound)
-  All optimization policies (oracle, MPC, adaptive) charge each car at >= 6 A (1.25 kW) from plug-in
-  until it is full (minimum progress).
+  All optimization policies (oracle, MPC, adaptive) guarantee minimum progress at 6 A (1.25 kW): by
+  any moment a car has at least what 6 A since plug-in would give (or its need). Not a per-slot
+  hardware minimum: a car ahead of pace may briefly charge below 6 A.
     uncontrolled      full power from plug-in until the car is full
     det_<cad>         deterministic MPC: trusts stated departure and forecast energy
     robust_g<G>_<cad> robust MPC: departure - G*sigma_i, energy raised toward the request
@@ -61,11 +63,24 @@ def _ns(s: pd.Series) -> np.ndarray:
     return out
 
 
+_RATE_CACHE: dict = {}
+
+
+def _causal_rates(df: pd.DataFrame):
+    """rate_fn for past days: rates estimated from sessions that ended before that day (cached)."""
+    def fn(day_start):
+        if day_start not in _RATE_CACHE:
+            _RATE_CACHE[day_start] = calibrate(df, day_start).rate(df["userID"])
+        return _RATE_CACHE[day_start]
+    return fn
+
+
 def day_rows(inst: Instance, df: pd.DataFrame, caps: CapPlanner) -> list[dict]:
     day_start = inst.slot_starts[0]
     s = df.set_index("sessionID").loc[inst.session_ids]
     arrive, depart = ns(s["connectionTime"]), ns(s["disconnectTime"])
-    fc = car_forecasts(df, inst.session_ids, calibrate(df, day_start))
+    cal = calibrate(df, day_start)
+    fc = car_forecasts(df, inst.session_ids, cal)
     base = {"date": day_start.date(), "weekday": day_start.day_name(), "n_sessions": inst.n,
             "energy_kwh": float(inst.energy.sum()),
             "energy_forecast_kwh": float(fc.E_f.sum())}
@@ -86,16 +101,17 @@ def day_rows(inst: Instance, df: pd.DataFrame, caps: CapPlanner) -> list[dict]:
 
     oracle = min_peak(inst, r_min_kw=R_MIN_KW).R
     rows = [row("oracle", oracle), row("uncontrolled", uncontrolled(inst))]
-    scen = build_scenarios(df, day_start, K_SCEN, RATE_COL)
+    # Scenario cars get the same causal rate estimate the controller would use.
+    scen = build_scenarios(df.assign(p_hat=cal.rate(df["userID"])), day_start, K_SCEN, "p_hat")
     variants = [("det", None, mpc_plan)] + [(f"robust_g{g:g}", g, mpc_plan) for g in GAMMAS] + \
                [("adaptive", None, adaptive_plan), ("adaptive_robust_g0.5", 0.5, adaptive_plan)]
     for cad, k in CADENCES.items():
         for name, gamma, planner in variants:
             dep, E_plan = fc.plan_inputs(gamma)
             res = run(inst, arrive, depart, _ns(dep), E_plan, fc.E_max, k=k, planner=planner,
-                      scenarios=scen, r_min_kw=R_MIN_KW)
+                      scenarios=scen, r_min_kw=R_MIN_KW, p_plan=fc.p_hat)
             rows.append(row(f"{name}_{cad}", res.R, res.unmet, n_solves=res.n_solves))
-    past = past_same_weekdays(df, SITE, day_start, K_SCEN, RATE_COL)
+    past = past_same_weekdays(df, SITE, day_start, K_SCEN, RATE_COL, rate_fn=_causal_rates(df))
     for name, C in caps.caps(past).items():
         if np.isfinite(C):
             rows.append(row(f"dayahead_{name}", equal_share(inst, C), cap_kw=C))

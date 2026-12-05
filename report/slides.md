@@ -32,7 +32,7 @@ $$\min P \ \ \text{s.t.}\ \ \textstyle\sum_i r_{it}\le P,\quad \sum_t r_{it}\Del
 $$\textstyle\sum_{s\le t} r_{is}\Delta t\ \ge\ \min(E_i,\ 1.25\text{ kW}\times\text{hours plugged in})$$
 
 - 15-min slots; $a_{it}$ = fraction of the slot plugged in; $p_i$ = the car's own rate
-- **Minimum charging rate (6 A) from plug-in until full**, protecting early leavers
+- **Minimum-progress guarantee:** by any moment, at least what 6 A since plug-in would give (continuous stand-in for a minimum rate; an exact "off or at least 6 A" rule needs a MIP)
 - Benchmarks: **uncontrolled** · **equal sharing** of a site cap
 
 # With perfect information: −58% peak
@@ -43,7 +43,7 @@ Median **210 → 86 kW** (95% CI on the reduction: 56.7–58.0%); holds on 296 o
 
 # But an operator doesn't know the future
 
-- We simulate each day **causally**: the controller sees only cars that have arrived, the driver's *stated* departure and a *forecast* of energy; forecasts use past data only
+- We simulate each day **causally**: the controller sees only cars that have arrived, the driver's *stated* departure, a *forecast* of energy and of the car's charging rate; all from past data only
 - Cars leave at their *actual* time; what they lack is **unmet energy**
 
 | Policy | What it adds |
@@ -59,16 +59,16 @@ Median **210 → 86 kW** (95% CI on the reduction: 56.7–58.0%); holds on 296 o
 
 # What the results say
 
-- **Naive optimizer fails:** deterministic MPC leaves **10.2%** undelivered (it defers charging; early leavers lose)
-- **Robust repairs it at a price:** Γ = 0.5 gives **3.1%** unmet for +20 kW of peak
-- **Adaptive anticipates arrivals:** −3.7 kW and −0.7 points vs deterministic. **Adaptive + robust: 109 kW, 2.6%**
-- **Best overall: plan once a day.** Two-stage cap from recent weeks + equal sharing: **91 kW, 4.8%**, better than equal sharing with hindsight caps
+- **Naive optimizer fails:** deterministic MPC leaves **11.4%** undelivered (it defers charging; early leavers lose)
+- **Robust repairs it at a price:** Γ = 0.5 gives **3.7%** unmet for +19 kW of peak
+- **Adaptive anticipates arrivals:** −2.3 kW vs deterministic (lower peak on 67% of days). **Adaptive + robust: 110 kW, 3.3%**
+- **Best overall: plan once a day.** Two-stage cap from recent weeks + equal sharing: **91 kW, 4.9%**, better than equal sharing with hindsight caps
 
 # How often to re-plan?
 
 ![](../results/figures/final_cadence.png){width=100%}
 
-Hourly re-planning costs 6–14 kW of peak and up to 3 points of unmet energy: late arrivals wait, early departures are missed
+Hourly re-planning costs 6–13 kW of peak and up to 3 points of unmet energy: late arrivals wait, early departures are missed
 
 # Planning the monthly cap (two-stage)
 
@@ -86,7 +86,7 @@ Two-stage cap **102 kW** (95% of days fully served). The mean-day plan (78 kW) f
 # Recommendations
 
 1. Don't deploy a peak-minimizer that trusts driver inputs
-2. **Learn the day's cap from recent same weekdays, then share it fairly:** 57% below uncontrolled, 4.8% unmet
+2. **Learn the day's cap from recent same weekdays, then share it fairly:** 57% below uncontrolled, 4.9% unmet
 3. If optimizing in real time: add robustness and re-plan every 15 minutes
 4. Size the monthly contract with a two-stage model, not the average day
 
