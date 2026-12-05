@@ -51,6 +51,7 @@ Median **210 → 86 kW** (95% CI on the reduction: 56.7–58.0%); holds on 296 o
 | Deterministic MPC | re-plan, trusting the inputs |
 | Robust MPC (L13–14) | departure and energy in per-driver uncertainty sets |
 | Adaptive MPC (L15) | scenarios of the rest of the day from the 4 past same weekdays |
+| · similarity-weighted | same 4 days, weighted by how much each resembles today so far |
 | Day-ahead (two-stage) | commit to a cap at 03:00, then share it equally |
 
 # Results under uncertainty
@@ -62,13 +63,14 @@ Median **210 → 86 kW** (95% CI on the reduction: 56.7–58.0%); holds on 296 o
 - **Naive optimizer fails:** deterministic MPC leaves **11.4%** undelivered (it defers charging; early leavers lose)
 - **Robust repairs it at a price:** Γ = 0.5 gives **3.7%** unmet for +19 kW of peak
 - **Adaptive anticipates arrivals:** −2.3 kW vs deterministic (lower peak on 67% of days). **Adaptive + robust: 110 kW, 3.3%**
+- **Similarity weights:** no change (92 kW, 10.5%): the garage fills by ~8 am, before the day shows its type
 - **Best overall: plan once a day.** Two-stage cap from recent weeks + equal sharing: **91 kW, 4.9%**, better than equal sharing with hindsight caps
 
 # How often to re-plan?
 
 ![](../results/figures/final_cadence.png){width=100%}
 
-Hourly re-planning costs 6–13 kW of peak and up to 3 points of unmet energy: late arrivals wait, early departures are missed
+Hourly re-planning costs 5–13 kW of peak and up to 3 points of unmet energy: late arrivals wait, early departures are missed
 
 # Planning the monthly cap (two-stage)
 

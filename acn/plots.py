@@ -438,7 +438,8 @@ def departure_error_hist(err_h: pd.Series):
 # ---------- final storyline ----------
 
 FINAL_COLORS = {"det": "#6250d6", "robust": "#e34948", "adaptive": "#0d366b",
-                "adaptive_robust": "#1baf7a", "dayahead": "#eda100"}
+                "adaptive_robust": "#1baf7a", "dayahead": "#eda100",
+                "adaptive_knn": "#4a7bd0", "adaptive_knn_robust": "#0f7a55"}
 
 
 def final_frontier(summary: pd.DataFrame):
@@ -459,11 +460,18 @@ def final_frontier(summary: pd.DataFrame):
                     textcoords="offset points", fontsize=8.5, color=FINAL_COLORS["robust"])
     pts = [("det_15min", "det", "o", "Deterministic MPC"),
            ("adaptive_15min", "adaptive", "*", "Adaptive MPC (scenarios of the rest of the day)"),
+           ("adaptive_knn_15min", "adaptive_knn", "*", "Adaptive MPC, similarity-weighted scenarios"),
            ("adaptive_robust_g0.5_15min", "adaptive_robust", "P", "Adaptive + robust (Γ = 0.5)"),
+           ("adaptive_knn_robust_g0.5_15min", "adaptive_knn_robust", "P",
+            "Adaptive + robust (Γ = 0.5), similarity-weighted"),
            ("dayahead_two_stage", "dayahead", "D", "Day-ahead cap (two-stage) + equal sharing")]
     for p, key, mk, lab in pts:
         if p in summary.index:
             r = summary.loc[p]
+            if "knn" in key:  # hollow, drawn over the equal-weight marker it nearly coincides with
+                ax.plot(r["peak_kw"], r["unmet_pct"], mk, mfc="none", mec=FINAL_COLORS[key], ms=19, mew=1.6,
+                        label=lab, zorder=6)
+                continue
             ax.plot(r["peak_kw"], r["unmet_pct"], mk, color=FINAL_COLORS[key], ms=12 if mk in "*P" else 9,
                     mec=SURFACE, mew=1.2, label=lab, zorder=5)
     for p, key, lab in [("oracle", "lp", "Oracle (perfect information)"), ("uncontrolled", "uncontrolled", "Uncontrolled")]:
@@ -482,6 +490,9 @@ def cadence_chart(summary: pd.DataFrame):
     """Median peak and unmet by re-planning cadence, for each policy family (two panels, one axis each)."""
     fams = [("det", "Deterministic MPC"), ("adaptive", "Adaptive MPC"),
             ("adaptive_robust_g0.5", "Adaptive + robust (Γ=0.5)")]
+    if "adaptive_knn_15min" in summary.index:
+        fams[2:2] = [("adaptive_knn", "Adaptive MPC,\nsimilarity-weighted")]
+        fams.append(("adaptive_knn_robust_g0.5", "Adaptive + robust,\nsimilarity-weighted"))
     cads = [("hourly", "re-plan hourly"), ("15min", "re-plan every 15 min")]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), constrained_layout=True)
     y = np.arange(len(fams) + 1)

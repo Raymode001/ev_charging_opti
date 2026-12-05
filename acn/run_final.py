@@ -17,8 +17,11 @@ that day (acn/forecast.py): departures, energy needs AND charging rates.
     equal_share_x<m>  equal sharing with cap = m x oracle peak (reference curve; cap uses hindsight)
   <cad> = 15min (re-plan every slot, ~every event) or hourly.
 
-Usage:  python -m acn.run_final [--start 2019-01-01 --end 2020-02-29]
-Writes results/final/final_<start>_<end>.csv (one row per day x policy).
+    adaptive_knn[_robust_g0.5]_<cad>   (--set knn) adaptive MPC with the same 4 past same weekdays, but
+                      each weighted by how much it resembles today so far (acn/knn_scenarios.py)
+
+Usage:  python -m acn.run_final [--start 2019-01-01 --end 2020-02-29] [--set main|knn]
+Writes results/final/final_<start>_<end>.csv (one row per day x policy), or final_knn_... for --set knn.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ from acn.clean import load_clean
 from acn.controller import adaptive_plan, mpc_plan, run
 from acn.day_ahead import CapPlanner, past_same_weekdays
 from acn.forecast import calibrate, car_forecasts
+from acn.knn_scenarios import KnnScenarios
 from acn.metrics import evaluate
 from acn.models import min_peak
 from acn.rates import RATE_COL, estimate_car_rates
@@ -121,14 +125,51 @@ def day_rows(inst: Instance, df: pd.DataFrame, caps: CapPlanner) -> list[dict]:
     return rows
 
 
-def run_window(start: str, end: str) -> pd.DataFrame:
+def knn_day_rows(inst: Instance, df: pd.DataFrame) -> list[dict]:
+    """Adaptive MPC with similarity-weighted scenarios (acn/knn_scenarios.py), alone and + robust.
+
+    Same simulator, forecasts, planning inputs and scenario days as `day_rows`; only the scenario
+    probabilities differ (recomputed at each re-plan). Policy names: adaptive_knn[_robust_g0.5]_<cadence>.
+    """
+    day_start = inst.slot_starts[0]
+    s = df.set_index("sessionID").loc[inst.session_ids]
+    arrive, depart = ns(s["connectionTime"]), ns(s["disconnectTime"])
+    cal = calibrate(df, day_start)
+    fc = car_forecasts(df, inst.session_ids, cal)
+    base = {"date": day_start.date(), "weekday": day_start.day_name(), "n_sessions": inst.n,
+            "energy_kwh": float(inst.energy.sum()), "energy_forecast_kwh": float(fc.E_f.sum())}
+    past = df.assign(p_hat=cal.rate(df["userID"]))  # scenario cars: causal rate estimates
+    today = s.reset_index()
+    rows = []
+    selector = KnnScenarios(past, today, day_start, cal, "p_hat")
+    for cad, k in CADENCES.items():
+        for suffix, gamma in (("", None), ("_robust_g0.5", 0.5)):
+            dep, E_plan = fc.plan_inputs(gamma)
+            res = run(inst, arrive, depart, _ns(dep), E_plan, fc.E_max, k=k, planner=adaptive_plan,
+                      r_min_kw=R_MIN_KW, p_plan=fc.p_hat, scenario_fn=selector)
+            ev = evaluate(inst, res.R)
+            u = float(res.unmet.sum())
+            cum = np.cumsum(res.R, axis=1) * inst.dt_h
+            pace = np.minimum(inst.energy[:, None], np.minimum(R_MIN_KW, inst.p_max)[:, None]
+                              * np.cumsum(inst.avail, axis=1) * inst.dt_h)
+            rows.append({**base, "policy": f"adaptive_knn{suffix}_{cad}",
+                         "peak_kw": ev["peak_kw"], "unmet_kwh": u,
+                         "share_cars_below_min_rate": float(((pace - cum) > 0.01).any(axis=1).mean()),
+                         "unmet_frac": u / inst.energy.sum(),
+                         "n_sessions_unmet": int((res.unmet > 0.01).sum()),
+                         "violations": ev["over_rate_or_absent"] + ev["neg_rate"],
+                         "n_solves": res.n_solves})
+    return rows
+
+
+def run_window(start: str, end: str, policy_set: str = "main") -> pd.DataFrame:
     df = estimate_car_rates(usable_sessions(load_clean(SITE)))
     caps = CapPlanner(C_PER_KW_DAY, LAM)
     rows = []
     for inst in daily_instances(df, SITE, start, end, rate_col=RATE_COL):
         if inst.n < 5 or inst.slot_starts[0].dayofweek >= 5:
             continue
-        rows += day_rows(inst, df, caps)
+        rows += knn_day_rows(inst, df) if policy_set == "knn" else day_rows(inst, df, caps)
     return pd.DataFrame(rows)
 
 
@@ -136,11 +177,13 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--start", default="2019-01-01")
     p.add_argument("--end", default="2020-02-29")
+    p.add_argument("--set", choices=("main", "knn"), default="main",
+                   help="main: all policies above; knn: adaptive MPC with similarity-weighted scenarios only")
     a = p.parse_args()
     t = time.perf_counter()
-    out = run_window(a.start, a.end)
+    out = run_window(a.start, a.end, a.set)
     OUT.mkdir(parents=True, exist_ok=True)
-    f = OUT / f"final_{a.start}_{a.end}.csv"
+    f = OUT / (f"final_{a.start}_{a.end}.csv" if a.set == "main" else f"final_knn_{a.start}_{a.end}.csv")
     out.to_csv(f, index=False)
     print(f"{out['date'].nunique()} weekdays in {time.perf_counter() - t:.0f}s -> {f.relative_to(ROOT)}")
     print(out.groupby("policy")[["peak_kw", "unmet_frac", "violations"]].median().round(3).to_string())
