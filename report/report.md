@@ -24,7 +24,14 @@ We ask: **How far can scheduling lower the daily peak while ensuring each driver
 - Drivers leave earlier or later than stated on the scheduling app.
 - Drivers ask for more energy than they end up taking.
 
-We judge each policy on two numbers: its peak in kW and the share of drivers' energy it fails to deliver. To handle the uncertainty, we use robust and adaptive optimization.
+We judge each policy on two numbers: its peak in kW and the share of drivers' energy it fails to deliver. To handle the uncertainty, we use robust and adaptive optimization, and a two-stage model that sets one power cap per day.
+
+**Main recommendations.** Based on 297 weekdays of real data:
+
+- **Do not trust driver inputs:** An optimizer that minimizes the peak using the stated departure times delays charging, so drivers who leave early go without energy. It left about 11% of the energy undelivered.
+- **Use a day-ahead cap with equal sharing:** Each morning, choose the day's power cap from the same weekday over the past four weeks, then split it equally among the cars charging. This kept the median peak at 91 kW, 57% below uncontrolled charging, with 4.9% of the energy undelivered on the median day.
+- **For real-time control, add robustness and re-plan every 15 minutes:** This combination reached 110 kW with 3.3% of the energy undelivered.
+- **Size the monthly cap with the two-stage model:** A cap planned for an average day falls short on 70% of days; the two-stage cap falls short on fewer than 5%.
 
 # Data
 
